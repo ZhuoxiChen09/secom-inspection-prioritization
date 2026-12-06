@@ -15,6 +15,32 @@ Each model assigns a failure score to every held-out unit. I will rank units by 
 - **SECOM extension.** Use the same held-out rows for all three models. Plot the fraction of failures caught against the fraction of units reviewed. At the 10% budget, report units reviewed, failures caught, failures missed, and false alarms. Compare with random review.
 - **Deliverable.** A reproducible Python experiment, a results table, an inspection-budget figure, and an individual report following the [project brief](https://sites.google.com/view/ucsdcogs118afall2026/homework-assignments/final-project). Document AI assistance and distinguish measured results from assumptions.
 
+## Experiments drawn from the lectures
+
+### Does the accuracy winner also catch the most failures?
+
+Weeks 3 and 6 cover decision theory, precision, recall, and error metrics. For each SECOM test split, evaluate the same fitted models in two ways. First rank them by accuracy using their usual class predictions. Then rank them by the fraction of actual failures captured when the engineer can inspect 10% of units. Report both rankings side by side, allowing ties. An always-pass classifier is an accuracy baseline. A random inspection queue is the ranking baseline.
+
+Fix the queue length at the whole number of units obtained by rounding 10% of the test size down. Break equal risk scores with a seeded, label-independent shuffle shared across models; this matters especially for k-NN. Report failures caught out of all failures (recall) and failures caught out of units inspected (precision). Show the numerator and denominator for every trial. The primary budget stays at 10% even if another point on the inspection curve looks better.
+
+### What does model complexity change?
+
+Weeks 6–10 give three ways to learn from the same sensor vector. Regularized logistic regression learns a linear score, k-NN estimates risk from nearby training examples, and random forest combines many decision trees. Tune the following inside the existing training folds. Keep the same stratified folds across models, fit preprocessing within each fold, and select settings by mean validation accuracy. Save both training and validation scores for every candidate.
+
+| Classifier | Starting settings | Question the results can answer |
+|---|---|---|
+| L2 logistic regression | C = 0.01, 0.1, 1, 10 | Does stronger regularization improve validation accuracy on the sensor data? |
+| k-nearest neighbors | k = 1, 3, 7, 15, 31, with uniform votes and scaled inputs | Does a larger neighborhood reduce the gap between training and validation accuracy? |
+| Random forest | Minimum samples per leaf = 1, 5, 15, with 200 trees and square-root feature sampling fixed | Do larger leaves improve validation accuracy or erase useful distinctions? |
+
+For one diagnostic figure, use SECOM's 80/20 partition and plot inner-fold training and validation accuracy against k, averaged over the three trials. Discuss whether the curves support the overfitting explanation. Use the saved outer-test predictions only for the final comparison. For each dataset and training fraction, also show the three-trial mean test accuracy by classifier so the course comparisons remain visible.
+
+### Does averaging trees help at the inspection cutoff?
+
+As a focused extension of the December 1 and 3 lectures, fit one additional unpruned decision tree on each of the three SECOM 80/20 training splits. Compare it with the forest candidate that also uses a minimum leaf size of one. Match the split criterion and feature sampling, fix the seeds, and evaluate both on the same test rows. Report the paired change in failures caught at the 10% budget for each trial. This compares a single randomized tree with a bootstrap forest; it does not isolate the separate effects of bootstrapping and averaging. Run these three extra tree fits after the 81 core evaluations.
+
+[Course calendar and class notes](https://sites.google.com/view/ucsdcogs118afall2026/calendar-notes)
+
 ## Start here
 
 1. Download SECOM and pair the measurement rows with the labels in their original order. Confirm that −1 means pass and +1 means fail. Count each class, missing measurements, and constant columns.
