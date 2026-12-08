@@ -161,7 +161,7 @@ def table_ranks(s):
 # ---------------------------------------------------------------------------
 def fig_test_vs_partition(s):
     """Comparison (a) and (b): test accuracy and AUC vs training fraction."""
-    fig, axes = plt.subplots(2, 3, figsize=(10, 5.6), sharex=True)
+    fig, axes = plt.subplots(2, len(DATASETS), figsize=(3.4 * len(DATASETS), 5.6), sharex=True, squeeze=False)
     for col, ds in enumerate(DATASETS):
         for row, (metric, sd, ylab) in enumerate((("test", "test_sd", "Test accuracy"),
                                                  ("auc", "auc_sd", "Test ROC AUC"))):
@@ -242,7 +242,7 @@ CURVES = {
 
 def fig_hyper_curves(cv, frac=0.8):
     cv = cv[cv.train_frac == frac]
-    fig, axes = plt.subplots(len(CLFS), len(DATASETS), figsize=(9.5, 12))
+    fig, axes = plt.subplots(len(CLFS), len(DATASETS), figsize=(3.2 * len(DATASETS) + 0.5, 12), squeeze=False)
     for i, clf in enumerate(CLFS):
         xkey, fixed, xlab, logx = CURVES[clf]
         for j, ds in enumerate(DATASETS):
@@ -259,6 +259,9 @@ def fig_hyper_curves(cv, frac=0.8):
             ax.axvline(best, color=NEUTRAL, lw=1, ls=":")
             if logx:
                 ax.set_xscale("log")
+                ax.minorticks_off()
+                ticks = x if len(x) <= 6 else x[::2]
+                ax.set_xticks(ticks, [f"{t:g}" for t in ticks])
             if i == 0:
                 ax.set_title(ds)
             if j == 0:
@@ -272,7 +275,8 @@ def fig_hyper_curves(cv, frac=0.8):
 
 def fig_generalization_gap(s):
     """Train vs validation vs test accuracy at each split (averaged over datasets? no: per dataset)."""
-    fig, axes = plt.subplots(1, 3, figsize=(10, 3.2), sharey=False)
+    fig, axes = plt.subplots(1, len(DATASETS), figsize=(3.4 * len(DATASETS), 3.2), squeeze=False)
+    axes = axes[0]
     width = 0.26
     for j, ds in enumerate(DATASETS):
         ax = axes[j]
@@ -363,39 +367,52 @@ def fig_inspection_curves(curves, insp):
 
 
 def fig_accuracy_vs_catch(insp):
-    """Does the accuracy winner catch the most failures? Mean over trials per split."""
+    """Does the accuracy winner catch the most failures? Mean over trials per split.
+    Accuracy is drawn as dots (its axis does not start at zero); failures caught as
+    zero-based bars."""
+    from matplotlib.lines import Line2D
+    from matplotlib.ticker import FormatStrFormatter, MaxNLocator
     agg = insp.groupby(["train_frac", "classifier"]).agg(
-        acc=("test_acc", "mean"), recall=("recall", "mean"), rsd=("recall", "std"),
+        acc=("test_acc", "mean"), asd=("test_acc", "std"),
+        recall=("recall", "mean"), rsd=("recall", "std"),
         always=("always_pass_acc", "mean"), rnd=("random_expected", "sum"),
         fail=("failures", "sum")).reset_index()
-    fig, axes = plt.subplots(2, 3, figsize=(10, 5.2))
+    fig, axes = plt.subplots(2, 3, figsize=(10, 5.4))
+    y = np.arange(len(CLFS))[::-1]
     for j, frac in enumerate(FRACS):
         sub = agg[agg.train_frac == frac].set_index("classifier").loc[CLFS]
-        y = np.arange(len(CLFS))[::-1]
         ax = axes[0, j]
-        ax.barh(y, sub.acc, color=[COLOR[c] for c in CLFS], height=0.6)
         ax.axvline(sub.always.iloc[0], color=TEXT, lw=1.2, ls="--")
-        ax.text(sub.always.iloc[0], len(CLFS) - 0.35, " always-pass", fontsize=7.5, color=TEXT2,
-                va="bottom")
-        lo = min(sub.acc.min(), sub.always.iloc[0])
-        ax.set_xlim(lo - 0.01, max(sub.acc.max(), sub.always.iloc[0]) + 0.005)
+        for yi, c in zip(y, CLFS):
+            ax.errorbar(sub.loc[c, "acc"], yi, xerr=sub.loc[c, "asd"], fmt=MARKER[c],
+                        color=COLOR[c], markersize=8, markeredgecolor="white",
+                        ecolor=TEXT2, capsize=2, lw=1)
+            ax.annotate(f"{sub.loc[c, 'acc']:.3f}", (sub.loc[c, "acc"], yi),
+                        xytext=(0, 7), textcoords="offset points", ha="center",
+                        fontsize=7.5, color=TEXT,
+                        bbox={"fc": "white", "ec": "none", "pad": 0.6})
+        ax.set_xlim(0.915, 0.940)
+        ax.xaxis.set_major_locator(MaxNLocator(4))
+        ax.xaxis.set_major_formatter(FormatStrFormatter("%.3f"))
+        ax.set_ylim(-0.6, len(CLFS) - 0.3)
         ax.set_yticks(y, CLFS)
-        ax.set_title(f"{PART_LABEL[frac]}: test accuracy", fontsize=9)
+        ax.set_title(f"{PART_LABEL[frac]} split: test accuracy", fontsize=9)
         ax.grid(axis="y", visible=False)
-        for yi, v in zip(y, sub.acc):
-            ax.text(v, yi, f" {v:.3f}", va="center", fontsize=7.5, color=TEXT)
         ax = axes[1, j]
         ax.barh(y, 100 * sub.recall, xerr=100 * sub.rsd, color=[COLOR[c] for c in CLFS],
                 height=0.6, error_kw={"ecolor": TEXT2, "capsize": 2, "lw": 1})
         rnd = 100 * sub.rnd.iloc[0] / sub.fail.iloc[0]
-        ax.axvline(rnd, color=TEXT, lw=1.2, ls="--")
-        ax.text(rnd, len(CLFS) - 0.35, " random", fontsize=7.5, color=TEXT2, va="bottom")
+        ax.axvline(rnd, color=TEXT, lw=1.2, ls=":")
         ax.set_yticks(y, CLFS)
-        ax.set_xlim(0, max(60, 100 * (sub.recall + sub.rsd).max() + 8))
-        ax.set_title(f"{PART_LABEL[frac]}: failures caught in 10% queue (%)", fontsize=9)
+        ax.set_xlim(0, 50)
+        ax.set_title(f"{PART_LABEL[frac]} split: failures caught in 10% queue (%)", fontsize=9)
         ax.grid(axis="y", visible=False)
         for yi, v, sd in zip(y, sub.recall, sub.rsd):
             ax.text(100 * (v + sd) + 1, yi, f"{100 * v:.1f}", va="center", fontsize=7.5, color=TEXT)
+    handles = [Line2D([], [], color=TEXT, ls="--", lw=1.2, label="Always-pass accuracy"),
+               Line2D([], [], color=TEXT, ls=":", lw=1.2, label="Random 10% queue (expected)"),
+               Line2D([], [], color=TEXT2, lw=1, label="Error bar: SD over 3 trials")]
+    fig.legend(handles=handles, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.04))
     fig.tight_layout()
     save(fig, "secom_accuracy_vs_catch")
     return agg
