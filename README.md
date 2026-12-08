@@ -1,7 +1,7 @@
 # Prioritizing semiconductor inspections
 
 **UC San Diego · COGS 118A · Fall 2026**  
-**Status:** Project plan. Experiments are pending.
+**Status:** Experiments run (SECOM, Letter; Adult in progress). Report draft in [`report/report.pdf`](report/report.pdf).
 
 If an engineer can review only 10% of production units, which classifier puts the most failed units into that queue? The 10% budget is an assumption for this study. The [UCI SECOM dataset](https://archive.ics.uci.edu/dataset/179/secom) provides manufacturing measurements, timestamps, and historical pass/fail outcomes for 1,567 units.
 
@@ -46,3 +46,22 @@ As a focused extension of the December 1 and 3 lectures, fit one additional unpr
 1. Download SECOM and pair the measurement rows with the labels in their original order. Confirm that −1 means pass and +1 means fail. Count each class, missing measurements, and constant columns.
 2. Run one stratified 80/20 pilot with a fixed seed. Compare an always-pass baseline with logistic regression. Fit imputation and scaling on training folds only.
 3. Produce one table row with test size, number of failures, review budget, failures caught, and failures missed. Verify the counts by hand before expanding to the full comparison.
+
+## Repository layout and how to reproduce
+
+| Path | Contents |
+|---|---|
+| `src/data.py` | Downloads and loads SECOM, Adult and Letter (A–M vs N–Z) as binary problems |
+| `src/experiment.py` | 5 classifiers × 3 datasets × 20/80, 50/50, 80/20 splits × 3 trials, 5-fold CV on shared folds |
+| `src/analysis.py` | Figures (`figures/`), LaTeX tables (`report/tables/`) and the SECOM 10% inspection study |
+| `tests/test_knn.py` | Checks the fast k-NN cross-validation scorer against scikit-learn |
+| `results/` | Per-candidate CV scores, per-run results, SECOM test scores and inspection counts |
+| `report/` | NeurIPS-style LaTeX report and compiled PDF |
+
+```bash
+pip install -r requirements.txt
+cd src && python experiment.py && python analysis.py
+cd ../report && pdflatex report.tex && pdflatex report.tex
+```
+
+The full experiment takes about an hour on 4 CPU cores. Raw data is downloaded automatically into `data/raw/`.

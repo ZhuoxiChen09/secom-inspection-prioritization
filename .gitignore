@@ -15,3 +15,11 @@ report/*.fls
 report/*.synctex.gz
 # live experiment log (results are committed as CSVs)
 results/run.log
+# local Python environments
+.venv/
+venv/
+*.pyc
+# more LaTeX build files (MiKTeX / editors)
+report/*.toc
+report/*.synctex(busy)
+report/*.xdv
