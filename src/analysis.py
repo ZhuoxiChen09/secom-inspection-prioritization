@@ -175,8 +175,8 @@ def fig_test_vs_partition(s):
                             markeredgecolor="white", markeredgewidth=0.8)
             if metric == "test":
                 maj = sub.groupby("train_frac").majority.mean()
-                ax.plot(100 * maj.index, maj.values, ls="--", color=NEUTRAL, lw=1.5,
-                        label="Majority class")
+                ax.plot(100 * maj.index, maj.values, ls="--", color=TEXT, lw=1.2,
+                        label="Majority class (always predict it)", zorder=5)
                 ax.set_title(ds)
             ax.set_xticks([20, 50, 80])
             if col == 0:
