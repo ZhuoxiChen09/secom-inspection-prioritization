@@ -54,7 +54,7 @@ def tex(s: str) -> str:
 
 def save(fig, name):
     FIGS.mkdir(exist_ok=True)
-    fig.savefig(FIGS / f"{name}.pdf")
+    fig.savefig(FIGS / f"{name}.pdf", metadata={"CreationDate": None})
     fig.savefig(FIGS / f"{name}.png")
     plt.close(fig)
 
