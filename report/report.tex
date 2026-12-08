@@ -28,7 +28,7 @@ with an Inspection-Budget Study on SECOM}
 \maketitle
 
 \begin{abstract}
-%%ABSTRACT%%
+We compare five classifiers from Caruana and Niculescu-Mizil's empirical study (logistic regression, $k$-nearest neighbors, decision trees, random forests and gradient-boosted trees) on three UCI datasets: SECOM (semiconductor production, 590 sensors, 6.6\% failures), Adult (census income) and Letter (A--M vs.\ N--Z). Each classifier is tuned by 5-fold cross-validation inside 20/80, 50/50 and 80/20 train/test splits, with three random trials each: 135 outer runs and about 9,600 cross-validation fits. Averaged over the nine dataset-and-split cells, the test-accuracy ranks are boosting 1.33, random forest 2.11, $k$-NN 2.78, decision tree 3.11 and logistic regression 4.67. Apart from boosting and random forest trading places, this is the order the original paper reports, and test accuracy rises with more training data for every flexible model. On SECOM, accuracy cannot separate the models: every one scores within 0.007 of the 93.4\% earned by passing every unit. We therefore ask a practical question instead: if an engineer can inspect only 10\% of units, which model fills that queue with the most failures? The same fitted models catch 19--30\% of failures in a 10\% queue at the 50/50 split, against 10\% for random review. Logistic regression, last on accuracy at the 20/80 split, catches the most failures there. On imbalanced data, the accuracy ranking is a poor guide to which model is most useful.
 \end{abstract}
 
 
@@ -52,7 +52,7 @@ Table~\ref{tab:data} summarizes the three datasets. All three come from the UCI 
 
 \begin{table}[h]
 \centering
-\caption{Datasets. Positive rate is the share of rows in the positive class. Raw features are counted before one-hot encoding; Adult has 107 features after encoding, and SECOM has about 470 after constant columns are removed inside each fold.}
+\caption{Datasets. Positive rate is the share of rows in the positive class. Raw features are counted before one-hot encoding; Adult has 107--108 features after one-hot encoding, and SECOM has 468--474 after the columns that are constant in a training split are removed.}
 \label{tab:data}
 \resizebox{\linewidth}{!}{\input{tables/datasets.tex}}
 \end{table}
@@ -101,7 +101,157 @@ This gives $5 \text{ classifiers} \times 3 \text{ datasets} \times 3 \text{ part
 
 Every SECOM test unit already has a failure score from each fitted model: the predicted probability of failure (for KNN, the weighted share of failed neighbors). No model is retrained. For each test split, units are sorted by score and the top $B = \lfloor 0.10\, n_{\text{test}} \rfloor$ go into the review queue. Equal scores are broken by a seeded random order that ignores the labels and is shared by all five models. This matters most for KNN and shallow trees, whose scores take only a few distinct values. For each model the study reports the failures caught (true positives in the queue), the failures missed, the false alarms, recall (caught / all failures) and precision (caught / $B$). The baseline is a random queue of the same length. Its expected catch is $B \cdot n_{\text{fail}} / n_{\text{test}}$, i.e. 10\% recall, and its 95\% interval comes from the hypergeometric distribution. The accuracy ranking and the queue ranking of the same models are compared side by side. The models are the ones tuned for accuracy in the core experiment, so this tests whether a model chosen for accuracy also produces a useful ranking. The budget stays at 10\% throughout, even where another point on the inspection curve would look better.
 
-%%RESULTS%%
+
+\section{Experiments}
+\label{sec:experiments}
+
+The full run takes about an hour on a 4-core machine, most of it on Adult. All numbers below are means over three trials. Table~\ref{tab:acc} (appendix) lists, for every dataset, split and classifier, the mean training, validation and test accuracy, the test ROC AUC and the setting chosen in each trial.
+
+\subsection{Which classifier is best? (comparison across classifiers)}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{rank_heatmap.pdf}
+\caption{Rank of each classifier by mean test accuracy in each dataset-and-split cell (1 = best). Rows are sorted by mean rank. Classifiers whose mean accuracies are exactly equal share the best rank; this happens on SECOM, where several models predict ``pass'' for almost every unit.}
+\label{fig:ranks}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Test-accuracy rank per dataset and split, and the mean rank over all nine cells for accuracy and for ROC AUC.}
+\label{tab:ranks}
+\resizebox{\linewidth}{!}{\input{tables/ranks.tex}}
+\end{table}
+
+Figure~\ref{fig:ranks} and Table~\ref{tab:ranks} give the rank order. Over all nine cells, gradient boosting ranks first (mean 1.33), followed by random forest (2.11), $k$-NN (2.78), decision tree (3.11) and logistic regression (4.67). By ROC AUC the order is boosting (1.56), random forest (1.67), logistic regression (3.56), then decision tree and $k$-NN (4.11 each). Boosting and random forest take the top two places in every Adult cell and share first place in most SECOM cells; on Letter, $k$-NN places between them. The per-dataset picture:
+
+\begin{itemize}
+  \item \textbf{Adult.} The order is the same in all three splits: boosting (0.869--0.874), random forest (0.861--0.865), decision tree (0.854--0.859), logistic regression (0.851--0.853), $k$-NN (0.839--0.843). All beat the majority class (0.761). The spread is small, under 3.5 points: income is close to linear in the encoded features, so logistic regression stays competitive, as in the original paper.
+  \item \textbf{Letter (A--M vs.\ N--Z).} Boosting, $k$-NN and random forest are within one point of each other (0.974--0.977 at 80/20), well ahead of the decision tree (0.923) and far ahead of logistic regression (0.721). $k$-NN chose $k=1$ in almost every trial. Letters from the same class form tight clusters, which is the setting where nearest neighbors do well. Logistic regression cannot draw a single linear boundary between two arbitrary halves of the alphabet.
+  \item \textbf{SECOM.} All five classifiers score between 0.927 and 0.934, and always-pass scores 0.934. Cross-validation found many exactly tied settings (on average 10.7 for random forest and 8.7 for $k$-NN per run), almost all of which predict ``pass'' for every unit, so the tie-break picked the simplest: boosted stumps, depth-1 trees, $k=101$ and $C=10^{-4}$. The SECOM accuracy ranks therefore come down to one or two units. Section~\ref{sec:inspection} shows that the models still differ a lot in how they rank failures.
+\end{itemize}
+
+\subsection{Does more training data help? (comparison across partitions)}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{test_vs_partition.pdf}
+\caption{Mean test accuracy (top) and ROC AUC (bottom) against the share of data used for training. Error bars are one standard deviation over the three trials. Dashed line: accuracy of always predicting the majority class.}
+\label{fig:partition}
+\end{figure}
+
+Figure~\ref{fig:partition} plots test accuracy and AUC against the training share. For every flexible model the expected trend appears: more training data, higher test accuracy. On Letter, from 20\% to 80\% training, the decision tree gains 5.0 points (0.873 $\to$ 0.923), $k$-NN 3.2 (0.945 $\to$ 0.977), random forest 3.6 and boosting 2.7. On Adult the gains are smaller, 0.4--0.5 points for the tree models, because even the 20\% split has almost 10,000 training rows. Logistic regression is the exception on both datasets: its accuracy is flat (Letter 0.725 $\to$ 0.721). Its training accuracy matches its test accuracy (0.728 vs.\ 0.721 on Letter), so the model is limited by its linear boundary, not by data, and more data cannot help an underfitting model.
+
+On SECOM, accuracy hardly moves, because the models stay near the always-pass rate. The AUC panel shows the learning that accuracy hides. Random forest's test AUC rises from 0.65 at 20/80 to 0.73 at 50/50, and boosting's from 0.60 to 0.72 at 80/20. The decision tree's AUC rises from 0.52 to 0.69, as larger training sets let it grow beyond a single split. The 80/20 SECOM numbers are noisy: the test set has only 21 failures.
+
+\subsection{Hyperparameters, overfitting and the train--test gap}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\linewidth]{hyperparameter_curves.pdf}
+\caption{Accuracy on the inner training folds (solid) and validation folds (dashed) as one hyperparameter varies, 80/20 split, averaged over 5 folds and 3 trials (shaded: one standard deviation over trials). Rows: classifiers; the other hyperparameter is held fixed as labeled. The dotted vertical line marks the best validation accuracy on that curve.}
+\label{fig:curves}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{train_val_test.pdf}
+\caption{Training, cross-validation and test accuracy of the chosen setting, 80/20 split. The gray bar spans the three values. Validation accuracy predicts test accuracy closely; training accuracy does not.}
+\label{fig:gap}
+\end{figure}
+
+Figure~\ref{fig:curves} shows training and validation accuracy as each main hyperparameter varies. The curves show the course's bias--variance picture:
+\begin{itemize}
+  \item \textbf{$k$-NN.} At $k=1$ training accuracy is 1.0 on every dataset, but validation accuracy is lowest there on Adult (0.80) and SECOM (0.90). Increasing $k$ closes the gap. On Letter, by contrast, validation accuracy is highest at small $k$ and falls as $k$ grows: the neighborhoods become wider than the letter clusters and the model underfits.
+  \item \textbf{Decision tree.} Deeper trees always fit the training folds better. Validation accuracy peaks at depth 8 on Adult, at full depth on Letter, and at depth 1 on SECOM, where every split below the first one fits noise.
+  \item \textbf{Logistic regression.} On SECOM, weak regularization ($C \geq 1$) reaches 100\% training accuracy, because about 470 features can separate the roughly 1,000 units in an inner training fold, but validation accuracy falls from 0.93 to 0.87. On Adult and Letter the training and validation curves lie on top of each other, which is the signature of underfitting.
+  \item \textbf{Ensembles.} Random forests reach 100\% training accuracy at every setting, but their validation accuracy is stable across $m$. Averaging many trees controls variance without pruning. Boosting's training accuracy rises with the learning rate. On Adult its validation accuracy levels off from 0.1 to 0.3 while training accuracy keeps climbing, the start of overfitting.
+\end{itemize}
+
+Figure~\ref{fig:gap} compares the three accuracies of the chosen setting. Validation accuracy from cross-validation is within 0.006 of test accuracy for every classifier on every dataset at 80/20. Training accuracy is a poor guide: random forest scores 0.900 on Adult training data and 0.865 on test, and $k$-NN, the tree and the forest score 1.0 on Letter training data. As a check that the implementation works, every flexible model can push training accuracy to 100\%; only logistic regression cannot.
+
+\subsection{Comparison with Caruana and Niculescu-Mizil (2006)}
+
+\begin{table}[t]
+\centering
+\caption{Our ranks against the original paper's. Paper columns are uncalibrated models: ACC is the normalized accuracy averaged over 11 problems (their Table 2); ADULT and LTR.P2 are normalized scores averaged over 8 metrics (their Table 3). Rank in parentheses is among these five classifiers. Our BST column is histogram gradient boosting, which chose 8- or 32-leaf trees on Adult and Letter (their BST-DT).}
+\label{tab:paper}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+ & \multicolumn{2}{c}{Overall} & \multicolumn{2}{c}{Adult} & Letter \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-6}
+Classifier & Paper ACC & Ours (mean rank) & Paper & Ours (acc., 80/20) & Paper / Ours (80/20) \\
+\midrule
+Boosted trees & .834 (2) & 1.33 (1) & .842 (4) & 0.874 (1) & .913 (3) / 0.976 (2) \\
+Random forest & .872 (1) & 2.11 (2) & .946 (1) & 0.865 (2) & .922 (2) / 0.974 (3) \\
+$k$-NN & .756 (3) & 2.78 (3) & .780 (5) & 0.842 (5) & .936 (1) / 0.977 (1) \\
+Decision tree & .647 (4) & 3.11 (4) & .872 (3) & 0.859 (3) & .763 (4) / 0.923 (4) \\
+Logistic regression & .636 (5) & 4.67 (5) & .886 (2) & 0.852 (4) & .448 (5) / 0.721 (5) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Table~\ref{tab:paper} puts our ranks next to the paper's. Over all problems, the paper's uncalibrated accuracy order for these five algorithms is RF, boosted trees, $k$-NN, decision tree, logistic regression. We get the same order except that boosting and random forest swap places, and they are 0.8 ranks apart. The per-dataset results agree on the main points. On Letter, $k$-NN is first or tied for first, as in the paper (.936, its best algorithm on LETTER.p2), and logistic regression is far behind. On Adult, $k$-NN is last and the tree ensembles lead in both studies. Logistic regression places second on ADULT in the paper but fourth for us. The paper's Table~3 averages eight metrics, including probability metrics where logistic regression is strong and uncalibrated boosting is weak, so its per-problem ranks are not directly comparable with accuracy ranks. Our boosting edge over random forest is also plausible for reasons of implementation. Modern histogram gradient boosting with shrinkage is a stronger learner than the boosted trees of 2006, and our forests have 200 trees instead of 1,024.
+
+\subsection{SECOM: which classifier fills the inspection queue?}
+\label{sec:inspection}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{secom_inspection_curves.pdf}
+\caption{Share of all test failures caught as the share of units reviewed grows (units sorted by model score; average of three trials). Markers sit at the 10\% budget. Dashed: random review.}
+\label{fig:inspect}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{secom_accuracy_vs_catch.pdf}
+\caption{The same fitted SECOM models judged two ways. Top: test accuracy (dots; dashed line = always-pass). Bottom: share of failures caught by a 10\% review queue (dotted line = random queue). Error bars: one standard deviation over three trials.}
+\label{fig:accvscatch}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{SECOM 10\% inspection queue. ``Caught / failures'' lists each trial; recall = caught / failures, precision = caught / queue length; missed and false alarms are means over trials. Last column: mean rank by test accuracy and by failures caught (1 = best, ties share the best rank). Random row: expected catch with 95\% hypergeometric interval per trial; $^\dagger$always-pass accuracy.}
+\label{tab:inspect}
+\resizebox{\linewidth}{!}{\input{tables/inspection.tex}}
+\end{table}
+
+Figures~\ref{fig:inspect} and~\ref{fig:accvscatch} and Table~\ref{tab:inspect} evaluate the same SECOM models as risk rankers. Every model catches more failures than random review, which catches 10\% in expectation. At the 50/50 split (52 test failures, a 78-unit queue), random forest catches 30.1\% of failures, logistic regression 29.5\% and boosting 28.8\%: about three times random, and above the random queue's 95\% interval (1--10 failures) in every trial. $k$-NN (20.5\%) and the decision tree (18.6\%) do clearly worse.
+
+The accuracy ranking does not predict the queue ranking. At 20/80, logistic regression has the lowest test accuracy (0.927, below always-pass) but catches the most failures (18.9\%, 15--16 of 83 per trial, above the random interval of 3--14). The decision tree ties for the best accuracy in two of three trials but catches only 10.8\%, no better than random. Accuracy rewards a model for predicting ``pass''. The queue rewards it for putting failures ahead of passes. A model tuned for accuracy on imbalanced data may still rank well (logistic regression, random forest), or may have collapsed to a nearly constant score that ranks poorly (the depth-1 tree, $k$-NN with $k=101$).
+
+At 80/20 the queue holds only 31 units and the test set 21 failures. One failure moves recall by 4.8 points, and the per-trial spread reaches $\pm$10 points. Boosting (30.2\%) leads there, but the 20/80 and 50/50 results, with 83 and 52 failures, are the reliable ones.
+
+\subsection{Limitations}
+\label{sec:limits}
+
+\begin{itemize}
+  \item \textbf{Only three trials.} Standard deviations over three trials are rough, and several Adult and Letter differences (e.g.\ $k$-NN vs.\ boosting on Letter) are smaller than the trial-to-trial spread.
+  \item \textbf{SECOM is small and imbalanced.} With 21--83 test failures, the inspection results carry wide uncertainty, which is why we report counts per trial and the random baseline's interval.
+  \item \textbf{No time order.} SECOM units have timestamps and the process may drift. Random stratified splits mix time periods, so they may overstate how well a model trained on past units would rank future ones. A chronological split is the natural next step.
+  \item \textbf{Selection by accuracy.} All models, including those in the inspection study, were tuned for accuracy as the brief requires. Tuning SECOM models for AUC or for failures caught at 10\% would likely raise their catch rates and is a separate experiment.
+  \item \textbf{Smaller grids than the paper's} (e.g.\ 200 vs.\ 1,024 trees, 9 vs.\ 26 values of $k$), and no probability calibration.
+\end{itemize}
+
+\section{Conclusion}
+
+Across three datasets, three training sizes and three trials, the five classifiers rank in nearly the order Caruana and Niculescu-Mizil reported: tree ensembles first (boosting, mean rank 1.33; random forest, 2.11), then $k$-NN (2.78), single decision trees (3.11) and logistic regression (4.67). The main patterns from the course appear in the data. More training data raises test accuracy for every flexible model, and most for the high-variance decision tree. $k$-NN is not bad at all: it ties the ensembles on Letter, where classes form tight clusters. Logistic regression underfits a nonlinear problem, and no amount of data fixes that. Cross-validation accuracy predicts test accuracy to within 0.6 points, while training accuracy overstates it.
+
+SECOM shows where accuracy stops being useful. All five models match the always-pass rate to within 0.7 points, yet as inspection rankers they differ by a factor of three: in a 10\% review queue, random forest, logistic regression and boosting catch 29--30\% of failures at the 50/50 split, against 10\% for random review. The accuracy winner was not the best queue builder. For a deployment where only some units can be inspected, models should be compared at the decision they support, here failures caught at the inspection budget, not by accuracy at a 0.5 threshold.
+
+\section{Bonus points}
+
+We think the following goes beyond the basic requirement (3 classifiers, 3 datasets):
+\begin{itemize}
+  \item \textbf{Five classifiers} (logistic regression, $k$-NN, decision tree, random forest, gradient-boosted trees) instead of three, which meets the brief's ``$\geq 5$ classifiers'' threshold for extensive studies: 135 outer runs and about 9,600 cross-validation fits.
+  \item \textbf{A new application with a decision-focused metric.} The SECOM inspection-budget study turns the comparison into an engineering question, with a fixed budget chosen in advance, a label-independent tie-break shared across models, per-trial counts, and a hypergeometric random baseline. It shows a result that the accuracy comparison misses: the accuracy ranking and the inspection ranking disagree.
+  \item \textbf{A hard dataset.} SECOM has 590 sensor features, 4.5\% missing values, 116 constant columns and a 6.6\% failure rate, and all preprocessing is fit inside each fold to avoid leakage.
+  \item \textbf{A second metric (ROC AUC) and a quantitative comparison with the original paper} using the paper's own Tables~2 and~3 (Table~\ref{tab:paper}).
+  \item \textbf{Complete cross-validation curves.} Training and validation accuracy are saved for every candidate setting in every fold (\texttt{results/cv\_scores.csv}) and plotted for all 15 classifier--dataset pairs (Figure~\ref{fig:curves}).
+  \item \textbf{An exact, faster $k$-NN cross-validation} that scores all 18 settings from one neighbor search per fold, with a unit test against scikit-learn.
+\end{itemize}
 
 \section{Use of AI assistance}
 \label{sec:ai}
@@ -130,5 +280,15 @@ As the course allows, I used an AI coding agent. This section records what it di
 \bibitem{breiman2001} L.~Breiman. Random forests. \emph{Machine Learning}, 45(1):5--32, 2001.
 \bibitem{friedman2001} J.~H.~Friedman. Greedy function approximation: A gradient boosting machine. \emph{Annals of Statistics}, 29(5):1189--1232, 2001.
 \end{thebibliography}
+
+\appendix
+\section{Full results}
+
+\begin{table}[H]
+\centering
+\caption{Mean training, validation (5-fold CV) and test accuracy, and mean test ROC AUC, over three trials, with the setting chosen in each trial. Bold: best test accuracy in the cell. Settings: $C$ (LR); $k$ and u/d = uniform/distance votes (KNN); d = max depth, l = min leaf size (DT); m = features per split, l = min leaf size (RF); L = leaves per tree, lr = learning rate (BST).}
+\label{tab:acc}
+\resizebox{\linewidth}{!}{\input{tables/accuracy.tex}}
+\end{table}
 
 \end{document}

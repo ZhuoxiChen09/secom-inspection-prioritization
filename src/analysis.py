@@ -66,11 +66,11 @@ def short_params(clf: str, params: str) -> str:
     if clf == "KNN":
         return f"k={p['n_neighbors']},{'u' if p['weights'] == 'uniform' else 'd'}"
     if clf == "DT":
-        return f"d={p['max_depth'] if p['max_depth'] is not None else '∞'},l={p['min_samples_leaf']}"
+        return f"d={p['max_depth'] if p['max_depth'] is not None else 'full'},l={p['min_samples_leaf']}"
     if clf == "RF":
         return f"m={p['max_features']},l={p['min_samples_leaf']}"
     if clf == "BST":
-        return f"L={p['max_leaf_nodes']},η={p['learning_rate']:g}"
+        return f"L={p['max_leaf_nodes']},lr={p['learning_rate']:g}"
     return params
 
 
@@ -274,28 +274,33 @@ def fig_hyper_curves(cv, frac=0.8):
     save(fig, "hyperparameter_curves")
 
 
-def fig_generalization_gap(s):
-    """Train vs validation vs test accuracy at each split (averaged over datasets? no: per dataset)."""
+def fig_generalization_gap(s, frac=0.8):
+    """Train vs validation vs test accuracy of the chosen setting (dot plot: the axis
+    does not start at zero, so bars would exaggerate the gaps)."""
     fig, axes = plt.subplots(1, len(DATASETS), figsize=(3.4 * len(DATASETS), 3.2), squeeze=False)
     axes = axes[0]
-    width = 0.26
+    marks = (("train", "#9dc8f7", "o", "Train (refit on whole training split)"),
+             ("val", "#338ced", "s", "Validation (mean of 5 CV folds)"),
+             ("test", "#0e3d7e", "D", "Test"))
     for j, ds in enumerate(DATASETS):
         ax = axes[j]
-        sub = s[(s.dataset == ds) & (s.train_frac == 0.8)].set_index("classifier").loc[CLFS]
+        sub = s[(s.dataset == ds) & (s.train_frac == frac)].set_index("classifier").loc[CLFS]
         x = np.arange(len(CLFS))
-        for k, (col, color, lab) in enumerate((("train", "#9dc8f7", "Train"),
-                                               ("val", "#338ced", "Validation (CV)"),
-                                               ("test", "#0e3d7e", "Test"))):
-            ax.bar(x + (k - 1) * width, sub[col], width=width - 0.03, color=color, label=lab)
-        lo = min(sub[["train", "val", "test"]].min()) - 0.03
-        ax.set_ylim(max(lo, 0), 1.005)
+        for i in x:
+            ax.plot([i, i], [sub[["train", "val", "test"]].iloc[i].min(),
+                             sub[["train", "val", "test"]].iloc[i].max()],
+                    color=GRID, lw=3, zorder=1)
+        for k, (col, color, marker, lab) in enumerate(marks):
+            ax.scatter(x + (k - 1) * 0.12, sub[col], color=color, marker=marker, s=40,
+                       edgecolor="white", linewidth=0.8, label=lab, zorder=3)
         ax.set_xticks(x, CLFS)
-        ax.set_title(f"{ds}, 80/20")
+        ax.set_xlim(-0.5, len(CLFS) - 0.5)
+        ax.set_title(f"{ds}, {PART_LABEL[frac]}")
         ax.grid(axis="x", visible=False)
         if j == 0:
             ax.set_ylabel("Accuracy")
     h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h, l, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.06))
+    fig.legend(h, l, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.08))
     fig.tight_layout()
     save(fig, "train_val_test")
 
