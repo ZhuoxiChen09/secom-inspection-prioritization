@@ -48,7 +48,8 @@ plt.rcParams.update({
 
 
 def tex(s: str) -> str:
-    return str(s).replace("_", r"\_").replace("%", r"\%").replace("&", r"\&")
+    s = str(s).replace("_", r"\_").replace("%", r"\%").replace("&", r"\&").replace("$", r"\$")
+    return s.replace(">", r"$>$").replace("<", r"$<$")
 
 
 def save(fig, name):
