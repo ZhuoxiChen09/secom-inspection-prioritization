@@ -13,7 +13,6 @@
 \usepackage{graphicx}
 \usepackage{caption}
 \usepackage{float}
-\usepackage{adjustbox}
 \graphicspath{{../figures/}}
 \makeatletter
 \renewcommand{\@noticestring}{COGS 118A Final Project, UC San Diego, Fall 2026.}
@@ -55,9 +54,7 @@ Table~\ref{tab:data} summarizes the three datasets. All three come from the UCI 
 \centering
 \caption{Datasets. Positive rate is the share of rows in the positive class. Raw features are counted before one-hot encoding; Adult has 107 features after encoding, and SECOM has about 470 after constant columns are removed inside each fold.}
 \label{tab:data}
-\begin{adjustbox}{max width=\linewidth}
-\input{tables/datasets.tex}
-\end{adjustbox}
+\resizebox{\linewidth}{!}{\input{tables/datasets.tex}}
 \end{table}
 
 \paragraph{SECOM~\cite{secom}.} 1,567 production units from a semiconductor fabrication line, each with 590 sensor and process measurements and a pass/fail label from in-house line testing (label $+1$ = fail, the positive class; $-1$ = pass). There are 104 failures. 4.5\% of all cells are missing, some columns are mostly missing, and 116 columns are constant over the whole dataset. Each unit also has a timestamp. This study uses random stratified splits and does not model time (see Section~\ref{sec:limits}).
