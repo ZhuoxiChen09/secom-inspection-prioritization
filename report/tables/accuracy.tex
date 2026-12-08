@@ -1,0 +1,47 @@
+\begin{tabular}{llcccccl}
+\toprule
+Data & Split & Classifier & Train acc. & Val. acc. & Test acc. & Test AUC & Chosen settings (trials 1/2/3) \\
+\midrule
+SECOM & 20/80 & LR & 0.936 & 0.933 & 0.927$\pm$0.006 & 0.618 & \scriptsize C=0.0001 / C=0.01 / C=0.0001 \\
+ &  & KNN & 0.936 & 0.934 & 0.932$\pm$0.003 & 0.567 & \scriptsize k=101,u / k=5,u / k=101,u \\
+ &  & DT & 0.936 & 0.934 & 0.932$\pm$0.004 & 0.515 & \scriptsize d=1,l=20 / d=1,l=1 / d=1,l=20 \\
+ &  & RF & 0.933 & 0.933 & \textbf{0.934$\pm$0.000} & 0.648 & \scriptsize m=1,l=5 / m=1,l=5 / m=1,l=5 \\
+ &  & BST & 0.946 & 0.932 & 0.934$\pm$0.000 & 0.602 & \scriptsize L=2,η=0.03 / L=2,η=0.03 / L=2,η=0.03 \\
+ & & \textit{majority} & & & 0.934 & 0.500 & \\
+\cmidrule(lr){2-8}
+SECOM & 50/50 & LR & 0.934 & 0.934 & 0.933$\pm$0.001 & 0.728 & \scriptsize C=0.0001 / C=0.0001 / C=0.0001 \\
+ &  & KNN & 0.934 & 0.934 & \textbf{0.934$\pm$0.000} & 0.641 & \scriptsize k=101,u / k=101,u / k=101,u \\
+ &  & DT & 0.934 & 0.934 & \textbf{0.934$\pm$0.000} & 0.538 & \scriptsize d=1,l=20 / d=1,l=20 / d=1,l=20 \\
+ &  & RF & 0.934 & 0.934 & \textbf{0.934$\pm$0.000} & 0.729 & \scriptsize m=1,l=5 / m=1,l=5 / m=1,l=5 \\
+ &  & BST & 0.962 & 0.934 & \textbf{0.934$\pm$0.000} & 0.693 & \scriptsize L=8,η=0.03 / L=2,η=0.03 / L=2,η=0.1 \\
+ & & \textit{majority} & & & 0.934 & 0.500 & \\
+\cmidrule(lr){2-8}
+SECOM & 80/20 & LR & 0.934 & 0.933 & 0.932$\pm$0.002 & 0.677 & \scriptsize C=0.0001 / C=0.0001 / C=0.0001 \\
+ &  & KNN & 0.939 & 0.934 & \textbf{0.934$\pm$0.005} & 0.582 & \scriptsize k=5,u / k=5,u / k=101,u \\
+ &  & DT & 0.934 & 0.934 & 0.933$\pm$0.000 & 0.685 & \scriptsize d=1,l=20 / d=1,l=20 / d=1,l=20 \\
+ &  & RF & 0.934 & 0.934 & 0.933$\pm$0.000 & 0.718 & \scriptsize m=1,l=5 / m=1,l=5 / m=1,l=5 \\
+ &  & BST & 0.956 & 0.934 & 0.933$\pm$0.000 & 0.718 & \scriptsize L=32,η=0.3 / L=2,η=0.03 / L=2,η=0.03 \\
+ & & \textit{majority} & & & 0.933 & 0.500 & \\
+\midrule
+Letter & 20/80 & LR & 0.729 & 0.727 & 0.725$\pm$0.004 & 0.811 & \scriptsize C=10 / C=1 / C=0.1 \\
+ &  & KNN & 1.000 & 0.939 & 0.945$\pm$0.001 & 0.945 & \scriptsize k=1,u / k=1,u / k=1,u \\
+ &  & DT & 1.000 & 0.863 & 0.873$\pm$0.003 & 0.873 & \scriptsize d=∞,l=1 / d=∞,l=1 / d=∞,l=1 \\
+ &  & RF & 1.000 & 0.930 & 0.938$\pm$0.004 & 0.988 & \scriptsize m=4,l=1 / m=8,l=1 / m=4,l=1 \\
+ &  & BST & 1.000 & 0.942 & \textbf{0.949$\pm$0.002} & 0.990 & \scriptsize L=32,η=0.3 / L=32,η=0.3 / L=32,η=0.3 \\
+ & & \textit{majority} & & & 0.503 & 0.500 & \\
+\cmidrule(lr){2-8}
+Letter & 50/50 & LR & 0.728 & 0.727 & 0.725$\pm$0.004 & 0.812 & \scriptsize C=10 / C=0.1 / C=10 \\
+ &  & KNN & 1.000 & 0.966 & 0.968$\pm$0.001 & 0.976 & \scriptsize k=1,u / k=3,d / k=1,u \\
+ &  & DT & 1.000 & 0.905 & 0.911$\pm$0.002 & 0.911 & \scriptsize d=∞,l=1 / d=∞,l=1 / d=∞,l=1 \\
+ &  & RF & 1.000 & 0.960 & 0.965$\pm$0.001 & 0.995 & \scriptsize m=4,l=1 / m=8,l=1 / m=4,l=1 \\
+ &  & BST & 1.000 & 0.967 & \textbf{0.971$\pm$0.002} & 0.997 & \scriptsize L=32,η=0.3 / L=32,η=0.3 / L=32,η=0.3 \\
+ & & \textit{majority} & & & 0.503 & 0.500 & \\
+\cmidrule(lr){2-8}
+Letter & 80/20 & LR & 0.728 & 0.727 & 0.721$\pm$0.008 & 0.811 & \scriptsize C=1 / C=100 / C=0.1 \\
+ &  & KNN & 1.000 & 0.973 & \textbf{0.977$\pm$0.003} & 0.981 & \scriptsize k=1,u / k=3,d / k=1,u \\
+ &  & DT & 1.000 & 0.922 & 0.923$\pm$0.001 & 0.923 & \scriptsize d=∞,l=1 / d=∞,l=1 / d=∞,l=1 \\
+ &  & RF & 1.000 & 0.971 & 0.974$\pm$0.002 & 0.997 & \scriptsize m=8,l=1 / m=8,l=1 / m=4,l=1 \\
+ &  & BST & 1.000 & 0.974 & 0.975$\pm$0.003 & 0.998 & \scriptsize L=32,η=0.3 / L=32,η=0.3 / L=32,η=0.3 \\
+ & & \textit{majority} & & & 0.503 & 0.500 & \\
+\bottomrule
+\end{tabular}

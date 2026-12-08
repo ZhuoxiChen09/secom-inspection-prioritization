@@ -1,0 +1,134 @@
+\documentclass{article}
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage[preprint]{neurips_2024}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath,amsfonts}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{float}
+\graphicspath{{../figures/}}
+\makeatletter
+\renewcommand{\@noticestring}{COGS 118A Final Project, UC San Diego, Fall 2026.}
+\makeatother
+
+\title{Which Classifier Fills the Inspection Queue?\\
+An Empirical Comparison of Five Classifiers on Three UCI Datasets,\\
+with an Inspection-Budget Study on SECOM}
+
+\author{Derrick Chen\\ UC San Diego, COGS 118A (Fall 2026)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+%%ABSTRACT%%
+\end{abstract}
+
+
+\section{Introduction}
+
+Caruana and Niculescu-Mizil~\cite{caruana2006} compared ten supervised learning algorithms on eleven binary problems and eight metrics. Before calibration, bagged trees, random forests and neural nets did best overall; calibrated boosted trees and calibrated random forests did best of all; naive Bayes, logistic regression and single decision trees did worst. Memory-based learning (k-nearest neighbors) came out in the middle. This project repeats a smaller version of that study under the course protocol. Five of the paper's classifiers (logistic regression, k-nearest neighbors, decision trees, random forests and boosted trees) are trained on three UCI datasets. Each dataset is split three ways (20/80, 50/50 and 80/20 train/test), each split is repeated for three random trials, and hyperparameters are tuned by 5-fold cross-validation inside every training split.
+
+Two of the datasets, Adult and Letter, appear in the original paper, so the rankings can be checked against it directly. The third, SECOM, is a semiconductor manufacturing dataset with 590 sensor measurements per production unit. It was chosen because it is hard: only 6.6\% of units fail, many measurements are missing, and many columns are constant or redundant. On data this imbalanced, accuracy is a weak guide. A model that passes every unit is right 93.4\% of the time and catches no failures. SECOM therefore gets an extension that asks a practical question: \emph{if an engineer can review only 10\% of production units, which classifier puts the most failed units into that review queue?} The 10\% budget is an assumption chosen for this study, not a figure from the data.
+
+The study asks three questions:
+\begin{enumerate}
+  \item For each dataset and split, how do the five classifiers rank by test accuracy, and does the ranking agree with Caruana and Niculescu-Mizil?
+  \item For each classifier, does test accuracy rise as the training share grows from 20\% to 80\%?
+  \item On SECOM, does the classifier with the best accuracy also catch the most failures at a fixed 10\% inspection budget?
+\end{enumerate}
+
+\section{Data and problem description}
+\label{sec:data}
+
+Table~\ref{tab:data} summarizes the three datasets. All three come from the UCI Machine Learning Repository~\cite{uci} and are framed as binary classification.
+
+\begin{table}[h]
+\centering
+\caption{Datasets. Positive rate is the share of rows in the positive class. Raw features are counted before one-hot encoding; Adult has 107 features after encoding, and SECOM has about 470 after constant columns are removed inside each fold.}
+\label{tab:data}
+\resizebox{\linewidth}{!}{\input{tables/datasets.tex}}
+\end{table}
+
+\paragraph{SECOM~\cite{secom}.} 1,567 production units from a semiconductor fabrication line, each with 590 sensor and process measurements and a pass/fail label from in-house line testing (label $+1$ = fail, the positive class; $-1$ = pass). There are 104 failures. 4.5\% of all cells are missing, some columns are mostly missing, and 116 columns are constant over the whole dataset. Each unit also has a timestamp. This study uses random stratified splits and does not model time (see Section~\ref{sec:limits}).
+
+\paragraph{Adult~\cite{adult}.} The census income problem: predict whether a person earns more than \$50K a year from 14 attributes (6 numeric, 8 categorical). The UCI training and test files are pooled into one set of 48,842 rows, 23.9\% positive. Missing categorical values (marked \texttt{?}) are kept as their own level. Caruana and Niculescu-Mizil use this problem as ADULT.
+
+\paragraph{Letter~\cite{letter}.} 20,000 images of capital letters, each described by 16 integer features. The 26 classes are merged into two groups, A--M (positive, 49.7\%) vs.\ N--Z, which is the paper's LETTER.p2 problem. This is the label merge the project brief asks for when a dataset has more than two classes.
+
+The three datasets differ in size (1.6k to 49k rows), dimensionality (16 to 590 features), feature type (numeric, mixed categorical, and sparse, high-dimensional sensor data) and class balance (50\%, 24\% and 7\% positive).
+
+\section{Method}
+\label{sec:method}
+
+\subsection{Classifiers and hyperparameter grids}
+
+All models use scikit-learn 1.9~\cite{sklearn}. Each grid is listed from simplest to most complex. When two settings tie exactly on mean validation accuracy, the simpler one (earlier in the list) is chosen. Ties are common on SECOM, where many settings predict ``pass'' for every validation unit.
+
+\begin{itemize}
+  \item \textbf{Logistic regression (LR)}: L2-regularized, inverse strength $C \in \{10^{-4}, 10^{-3}, \dots, 10^{3}\}$ (8 values). The paper varied the ridge parameter by factors of 10 from $10^{-8}$ to $10^{4}$.
+  \item \textbf{k-nearest neighbors (KNN)}: Euclidean distance on standardized features, $k \in \{1, 3, 5, 9, 15, 25, 41, 63, 101\}$, with uniform or distance-weighted votes (18 settings). The paper used 26 values of $k$ and also tried distance weighting.
+  \item \textbf{Decision tree (DT)}: CART with Gini impurity, maximum depth $\in \{1, 2, 4, 6, 8, 12, 16, \text{unlimited}\}$ and minimum leaf size $\in \{20, 5, 1\}$ (24 settings).
+  \item \textbf{Random forest (RF)}: 200 trees, features considered per split $m \in \{1, 2, 4, 8, 16, 32\}$ (capped at the number of features) and minimum leaf size $\in \{5, 1\}$. The paper used 1,024 trees and $m \in \{1, 2, 4, 6, 8, 12, 16, 20\}$.
+  \item \textbf{Gradient-boosted trees (BST)}: histogram gradient boosting, 200 boosting rounds, no early stopping, leaves per tree $\in \{2, 8, 32\}$, learning rate $\in \{0.03, 0.1, 0.3\}$ (9 settings). Two leaves per tree is boosting with stumps, the paper's BST-STMP; 8 and 32 leaves correspond to its boosted trees, BST-DT.
+\end{itemize}
+
+\subsection{Preprocessing}
+
+Numeric features are imputed with the median, columns that are constant in the training data are dropped, and features are standardized. Categorical features (Adult) are one-hot encoded. Every preprocessing step is fit on the training rows only: on each inner training fold during cross-validation, and on the whole training split for the final model. No statistic from validation or test rows leaks into training. Standardization does not change tree models but is applied to all models for simplicity.
+
+\subsection{Protocol}
+
+For each dataset, partition $p \in \{20/80, 50/50, 80/20\}$ and trial $t \in \{1, 2, 3\}$:
+\begin{enumerate}
+  \item Split the data into training and test sets, stratified by class, with a seed fixed by $(p, t)$.
+  \item Split the training set into 5 stratified folds. The same folds are used for every classifier and every setting. For each setting, record the training-fold and validation-fold accuracy on each fold.
+  \item Choose the setting with the highest mean validation accuracy.
+  \item Refit the chosen setting on the whole training split. Record its training accuracy, test accuracy and test ROC AUC.
+\end{enumerate}
+This gives $5 \text{ classifiers} \times 3 \text{ datasets} \times 3 \text{ partitions} \times 3 \text{ trials} = 135$ outer runs. With 71 settings across the five grids (69 on Letter, where $m$ is capped at 16) and 5 folds, that is about 9,600 cross-validation fits plus 135 final refits. The reported train, validation and test accuracy for each cell is the mean over the three trials. Test accuracy is the primary metric, as the brief requires. ROC AUC is reported as a second metric because it does not depend on the 0.5 threshold or on the class balance, which matters on SECOM. Classifiers are ranked within each (dataset, partition) cell by mean test accuracy, with tied classifiers sharing the best rank, and ranks are averaged across the nine cells, as in the paper's summary tables.
+
+\paragraph{Fast exact cross-validation for k-NN.} Re-running a neighbor search for every $k$ is slow on Adult (31k training rows per fold). Instead, the 101 nearest neighbors of every validation and training row are computed once per fold, and all 18 KNN settings are scored from that list. A unit test (\texttt{tests/test\_knn.py}) confirms that this reproduces scikit-learn's \texttt{KNeighborsClassifier} accuracies exactly when no two neighbors are the same distance away. When rows are duplicated, the two methods may keep a different but equally near neighbor at position $k$, which changed accuracy by at most 0.25\% in the test.
+
+\subsection{SECOM inspection-budget study}
+
+Every SECOM test unit already has a failure score from each fitted model: the predicted probability of failure (for KNN, the weighted share of failed neighbors). No model is retrained. For each test split, units are sorted by score and the top $B = \lfloor 0.10\, n_{\text{test}} \rfloor$ go into the review queue. Equal scores are broken by a seeded random order that ignores the labels and is shared by all five models. This matters most for KNN and shallow trees, whose scores take only a few distinct values. For each model the study reports the failures caught (true positives in the queue), the failures missed, the false alarms, recall (caught / all failures) and precision (caught / $B$). The baseline is a random queue of the same length. Its expected catch is $B \cdot n_{\text{fail}} / n_{\text{test}}$, i.e. 10\% recall, and its 95\% interval comes from the hypergeometric distribution. The accuracy ranking and the queue ranking of the same models are compared side by side. The models are the ones tuned for accuracy in the core experiment, so this tests whether a model chosen for accuracy also produces a useful ranking. The budget stays at 10\% throughout, even where another point on the inspection curve would look better.
+
+%%RESULTS%%
+
+\section{Use of AI assistance}
+\label{sec:ai}
+
+As the course allows, I used an AI coding agent. This section records what it did and what I did.
+
+\paragraph{Tool.} Claude Code, Anthropic's coding agent, running in a cloud session connected to this project's GitHub repository. Inside that session the agent used: a shell (Python, scikit-learn, LaTeX); its built-in \texttt{dataviz} skill, which supplies a colour-blind-safe palette and a validator script that was run on the five classifier colours; a web-fetch sub-agent, used to retrieve the Caruana and Niculescu-Mizil paper (its text extraction failed, so the agent converted the saved PDF with \texttt{pdftotext} and read the tables itself); and a multiple-choice question tool that let me pick the project options.
+
+\paragraph{Prompts I gave.} (1) ``audit design against'' followed by the full text of the project brief, applied to my project plan (the repository README, which proposed SECOM, logistic regression, k-NN and random forest, the 10\% inspection budget and the tree-vs-forest comparison). The agent listed gaps against the brief: the second and third datasets were not chosen, the accuracy ceiling on SECOM, tie-breaking in model selection, thin hyperparameter grids, missing rank tables and figures, and the missing comparison with the paper. (2) ``I will try to finish all the work tonight, produce workflow and let me select.'' The agent proposed a seven-step workflow and asked four multiple-choice questions. I chose: Adult + Letter as the extra datasets; LR, KNN, DT, RF and gradient boosting as classifiers; the SECOM 10\% inspection study and ROC AUC as extras (I dropped the tree-vs-forest comparison and a time-ordered split); and a LaTeX report in NeurIPS style.
+
+\paragraph{What the agent did.} It wrote all of the code in \texttt{src/} and \texttt{tests/} (data loaders, the cross-validation experiment, the fast k-NN scorer and its test, the analysis and figure script), ran the experiments, generated every figure and table, and drafted this report, including the comparison with the paper's Tables~2 and~3. The numbers in the report are read from \texttt{results/} files written by the code, not typed by hand.
+
+\paragraph{What I did.} I chose the problem, the SECOM inspection question and the 10\% budget, made the design decisions above, and reviewed the code, results and text before submitting. %% TODO(Derrick): describe your own review and any edits you made before submission.
+
+
+
+
+\begin{thebibliography}{9}\small
+\bibitem{caruana2006} R.~Caruana and A.~Niculescu-Mizil. An empirical comparison of supervised learning algorithms. In \emph{Proceedings of the 23rd International Conference on Machine Learning (ICML)}, pages 161--168, 2006.
+\bibitem{caruana2008} R.~Caruana, N.~Karampatziakis and A.~Yessenalina. An empirical evaluation of supervised learning in high dimensions. In \emph{Proceedings of the 25th International Conference on Machine Learning (ICML)}, pages 96--103, 2008.
+\bibitem{uci} M.~Kelly, R.~Longjohn and K.~Nottingham. The UCI Machine Learning Repository. \url{https://archive.ics.uci.edu}.
+\bibitem{secom} M.~McCann and A.~Johnston. SECOM. UCI Machine Learning Repository, 2008. \url{https://doi.org/10.24432/C54305}.
+\bibitem{adult} B.~Becker and R.~Kohavi. Adult. UCI Machine Learning Repository, 1996. \url{https://doi.org/10.24432/C5XW20}.
+\bibitem{letter} D.~Slate. Letter Recognition. UCI Machine Learning Repository, 1991. \url{https://doi.org/10.24432/C5ZP40}.
+\bibitem{sklearn} F.~Pedregosa et al. Scikit-learn: Machine learning in Python. \emph{Journal of Machine Learning Research}, 12:2825--2830, 2011.
+\bibitem{breiman2001} L.~Breiman. Random forests. \emph{Machine Learning}, 45(1):5--32, 2001.
+\bibitem{friedman2001} J.~H.~Friedman. Greedy function approximation: A gradient boosting machine. \emph{Annals of Statistics}, 29(5):1189--1232, 2001.
+\end{thebibliography}
+
+\end{document}

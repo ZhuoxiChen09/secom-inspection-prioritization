@@ -1,0 +1,25 @@
+# raw UCI downloads (re-fetched automatically by src/data.py)
+data/raw/
+# per-run cache (combined into results/*.csv)
+results/parts/
+__pycache__/
+.pytest_cache/
+# LaTeX build files
+report/*.aux
+report/*.log
+report/*.out
+report/*.bbl
+report/*.blg
+report/*.fdb_latexmk
+report/*.fls
+report/*.synctex.gz
+# live experiment log (results are committed as CSVs)
+results/run.log
+# local Python environments
+.venv/
+venv/
+*.pyc
+# more LaTeX build files (MiKTeX / editors)
+report/*.toc
+report/*.synctex(busy)
+report/*.xdv
