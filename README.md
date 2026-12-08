@@ -1,7 +1,7 @@
 # Prioritizing semiconductor inspections
 
 **UC San Diego · COGS 118A · Fall 2026**  
-**Status:** Experiments run (SECOM, Letter; Adult in progress). Report draft in [`report/report.pdf`](report/report.pdf).
+**Status:** Experiments complete (135 runs on SECOM, Adult and Letter). Report: [`report/report.pdf`](report/report.pdf).
 
 If an engineer can review only 10% of production units, which classifier puts the most failed units into that queue? The 10% budget is an assumption for this study. The [UCI SECOM dataset](https://archive.ics.uci.edu/dataset/179/secom) provides manufacturing measurements, timestamps, and historical pass/fail outcomes for 1,567 units.
 
