@@ -4,7 +4,7 @@ A semiconductor line can only afford to review a fraction of its units. If an en
 
 This project studies that question on the [SECOM](https://archive.ics.uci.edu/dataset/179/secom) data: 1,567 production units, 590 sensors, 104 failures (6.6%), July to October 2008.
 
-## Main result: random splits make the models look much better than they are
+## Main result: the models' advantage is much smaller in time order than on random splits
 
 ![Failures caught by a 10% queue under random and time-ordered evaluation](figures/secom_time_order.png)
 
@@ -25,8 +25,8 @@ The failure rate itself moves a lot, from 22% of units in July (63 units) to 3% 
 ### Limitations
 
 - Only 39 failures fall in the time-ordered test blocks, 2 to 14 per block, so one failure moves recall by 2.6 points.
-- There is one time-ordered pass over one three-month dataset. The gap to random splits shows that time matters, but not which process change causes it.
-- The two arms also differ in how tuning folds are drawn and in the test failure rate (39 against 61 failures), because each follows its own protocol.
+- There is one time-ordered pass over one three-month dataset. It cannot show what causes the gap to random splits.
+- The two arms also differ in how tuning folds are drawn and in the test failure rate (39 against 61 failures), because each follows its own protocol. The gap is therefore not a measure of the effect of random splitting alone.
 
 ## Origin: class study
 
