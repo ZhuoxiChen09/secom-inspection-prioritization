@@ -1,40 +1,63 @@
-# Which classifier fills the inspection queue?
+# Which units should fill the inspection queue?
 
-**UC San Diego · COGS 118A · Fall 2026**  
-**Report:** [`report/report.pdf`](report/report.pdf)
+A semiconductor line can only afford to review a fraction of its units. If an engineer can inspect 10% of them, can a model trained on past sensor readings choose that 10% better than chance?
 
-An empirical comparison of five classifiers from Caruana and Niculescu-Mizil (ICML 2006) on three UCI datasets, with an inspection-budget study on the [SECOM](https://archive.ics.uci.edu/dataset/179/secom) semiconductor manufacturing data.
+This project studies that question on the [SECOM](https://archive.ics.uci.edu/dataset/179/secom) data: 1,567 production units, 590 sensors, 104 failures (6.6%), July to October 2008.
 
-## What was done
+## Main result: random splits make the models look much better than they are
 
-- **Classifiers:** logistic regression, k-nearest neighbors, decision tree, random forest, gradient-boosted trees.
-- **Datasets:** SECOM (1,567 units, 590 sensors, 6.6% failures), Adult (income > $50K) and Letter (A–M vs. N–Z).
-- **Protocol:** 20/80, 50/50 and 80/20 train/test splits, three trials each, hyperparameters chosen by 5-fold cross-validation inside every training split (shared folds, preprocessing fit per fold). This gives 135 outer runs and 9,495 cross-validation scores. Train, validation and test accuracy and test ROC AUC are reported for every run.
-- **SECOM inspection study:** if an engineer can review only 10% of test units, how many failures does each model's ranking put in that queue? Each model is compared with a random queue of the same length, and the accuracy ranking is compared with the queue ranking.
+![Failures caught by a 10% queue under random and time-ordered evaluation](figures/secom_time_order.png)
 
-## Main results
+- **On random splits, ranking looks useful.** Averaged over the five models, a 10% queue catches 24–25% of failures, against about 10% for an unranked queue.
+- **In time order, most of that disappears.** When models train only on earlier units and rank later ones, the average falls to 11–17%. All 15 combinations of model and tuning rule do worse than on random splits, and 13 of 15 fall within the 95% range of an unranked queue.
+- **The best time-ordered result is suggestive, not proven.** Random forest and gradient boosting, tuned for failures caught, each catch 9 of 39 failures (23%); an unranked queue would catch 3.7 on average. Nine or more has a 0.8% chance for one unranked queue, but these are the best 2 of 15 combinations, and a Bonferroni correction raises that to about 12%.
+- **Tuning for the queue may help, but only slightly.** In time order, mean recall is 17% when tuned for failures caught, 14% for accuracy and 11% for average precision. These gaps are one or two failures per model.
 
-- Mean test-accuracy rank over the nine dataset-and-split cells: boosting 1.33, random forest 2.11, k-NN 2.78, decision tree 3.11, logistic regression 4.67. Only boosting and random forest swap places compared with the original paper.
-- On SECOM every model is within 0.7 points of the 93.4% accuracy of passing every unit. At the 50/50 split, a 10% review queue catches 19–30% of failures against about 10% for random review. Logistic regression is last on accuracy at 20/80 but catches the most failures there.
+The failure rate itself moves a lot, from 22% of units in July (63 units) to 3% in September, which is consistent with a process that changes over time.
+
+### How it was evaluated
+
+- **Time order (walk-forward):** the first 40% of units are the starting history. The rest is cut into six consecutive blocks. For each block, models are tuned and fit on every earlier unit, then rank the block; its top 10% (15 units) is the queue. Tuning also uses time-ordered folds.
+- **Random control:** the same training and test sizes drawn at random with stratification, five repeats per block, tuned with stratified folds.
+- **Models:** logistic regression, k-nearest neighbors, decision tree, random forest, gradient boosting. Preprocessing is fit inside each training fold.
+- **Tuning rules:** validation accuracy, average precision, or share of failures in the top 10%.
+
+### Limitations
+
+- Only 39 failures fall in the time-ordered test blocks, 2 to 14 per block, so one failure moves recall by 2.6 points.
+- There is one time-ordered pass over one three-month dataset. The gap to random splits shows that time matters, but not which process change causes it.
+- The two arms also differ in how tuning folds are drawn and in the test failure rate (39 against 61 failures), because each follows its own protocol.
+
+## Origin: class study
+
+The project began as a COGS 118A final project at UC San Diego (Fall 2026), comparing five classifiers from Caruana and Niculescu-Mizil (ICML 2006) on SECOM, Adult and Letter. The submitted version is commit [`ddae572`](https://github.com/ZhuoxiChen09/secom-inspection-prioritization/tree/ddae5724fc4ebd5e2e0b1ed172b6404477f19ec7), and its report is [`report/report.pdf`](report/report.pdf).
+
+- Across 135 runs, boosting had the best mean test-accuracy rank (1.33), then random forest (2.11), k-NN (2.78), decision tree (3.11) and logistic regression (4.67).
+- On SECOM every model was within 0.7 points of the 93.4% accuracy of passing every unit, so accuracy said little about inspection value.
+- On random 50/50 splits, a 10% queue caught 19–30% of failures. The report listed the missing time order as a limitation; the result above is the follow-up.
+
+The time-ordered extension was developed with help from Claude Code. The report has its own AI-use section.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `src/data.py` | Downloads and loads SECOM, Adult and Letter (A–M vs N–Z) as binary problems |
-| `src/experiment.py` | 5 classifiers × 3 datasets × 3 splits × 3 trials, 5-fold CV on shared folds |
-| `src/analysis.py` | Figures (`figures/`), LaTeX tables (`report/tables/`) and the SECOM 10% inspection study |
-| `tests/test_knn.py` | Checks the fast k-NN cross-validation scorer against scikit-learn |
-| `results/` | Per-candidate CV scores, per-run results, SECOM test scores and inspection counts |
-| `report/` | NeurIPS-style LaTeX report and compiled PDF |
+| `src/temporal.py` | Time-ordered SECOM evaluation, random control and three tuning rules |
+| `src/temporal_figure.py` | The figure above |
+| `src/data.py` | Downloads and loads the datasets |
+| `src/experiment.py`, `src/analysis.py` | Class study: experiment, figures and tables |
+| `tests/` | No look-ahead, queue selection, random baseline, k-NN scorer |
+| `results/temporal_*.csv` | Time-ordered results per block and summarized |
+| `results/` (other files) | Class study results |
+| `report/` | Class report |
 
 ## How to reproduce
 
 ```bash
 pip install -r requirements.txt
 pytest tests
-cd src && python experiment.py && python analysis.py
-cd ../report && pdflatex report.tex && pdflatex report.tex
+python src/temporal.py          # about 50 minutes on 4 CPU cores
+python src/temporal_figure.py   # rebuilds the figure from saved results
 ```
 
-The full experiment takes about an hour on 4 CPU cores. Raw data is downloaded automatically into `data/raw/`. `analysis.py` alone rebuilds every figure and table from the saved `results/` without re-running the experiment.
+The class study is `python src/experiment.py` (about an hour), then `python src/analysis.py`, which can also run alone from the saved results. Raw data is downloaded automatically into `data/raw/`.
