@@ -81,7 +81,9 @@ def tune(name, grid, folds, seed):
             for i, r in enumerate(RULES)}
 
 
-def run_block(X, y, tr, te, time_ordered: bool, seed: int):
+def run_block(X, y, tr, te, time_ordered: bool, seed: int, scores: dict | None = None):
+    """One row per classifier x tuning rule. If `scores` is given, it also receives the
+    test scores under the key "classifier_rule"."""
     X_tr, X_te, y_tr, y_te = X.iloc[tr], X.iloc[te], y[tr], y[te]
     numeric = list(X.columns)
     splitter = (TimeSeriesSplit(n_splits=INNER_FOLDS) if time_ordered else
@@ -104,6 +106,8 @@ def run_block(X, y, tr, te, time_ordered: bool, seed: int):
                 model = build(name, grid[c], seed, Ztr.shape[1]).fit(Ztr, y_tr)
                 fitted[c] = positive_score(model, Zte)
             s = fitted[c]
+            if scores is not None:
+                scores[f"{name}_{rule}"] = s
             caught, k = top_caught(y_te, s, seed)
             rows.append({"classifier": name, "rule": rule, "params": json.dumps(grid[c]),
                          "n_train": len(tr), "n_test": len(te), "failures": int(y_te.sum()),

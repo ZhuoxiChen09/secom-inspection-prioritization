@@ -4,29 +4,57 @@ A semiconductor line can only afford to review a fraction of its units. If an en
 
 This project studies that question on the [SECOM](https://archive.ics.uci.edu/dataset/179/secom) data: 1,567 production units, 590 sensors, 104 failures (6.6%), July to October 2008.
 
-## Main result: the models' advantage is much smaller in time order than on random splits
+## Main result: models lose much of their advantage when they must rank future units
 
-![Failures caught by a 10% queue under random and time-ordered evaluation](figures/secom_time_order.png)
+![Failures caught by a 10% queue in real time order and in a matched control](figures/secom_matched_control.png)
 
-- **On random splits, ranking looks useful.** Averaged over the five models, a 10% queue catches 24–25% of failures, against about 10% for an unranked queue.
-- **In time order, most of that disappears.** When models train only on earlier units and rank later ones, the average falls to 11–17%. All 15 combinations of model and tuning rule do worse than on random splits, and 13 of 15 fall within the 95% range of an unranked queue.
-- **The best time-ordered result is suggestive, not proven.** Random forest and gradient boosting, tuned for failures caught, each catch 9 of 39 failures (23%); an unranked queue would catch 3.7 on average. Nine or more has a 0.8% chance for one unranked queue, but these are the best 2 of 15 combinations, and a Bonferroni correction raises that to about 12%.
-- **Tuning for the queue may help, but only slightly.** In time order, mean recall is 17% when tuned for failures caught, 14% for accuracy and 11% for average precision. These gaps are one or two failures per model.
+Models were trained on earlier units and ranked later ones. The control repeats this after shuffling the sensor readings across time, separately among failures and among passes. Every training set, tuning fold and test block keeps its size and failure count, so only the link between sensor readings and time changes.
 
-The failure rate itself moves a lot, from 22% of units in July (63 units) to 3% in September, which is consistent with a process that changes over time.
+- **Time order costs about a third of the catch.** Averaged over five models, a 10% queue catches 17% of failures in real time order and 26% in the control. An unranked queue would catch about 10%.
+- **The drop is unlikely to be chance.** The real order did worse than all 19 shuffles (one-sided p = 0.05, the smallest value 19 shuffles can give). This comparison was fixed before the run. The other two tuning rules give the same answer.
+- **Single models are less clear.** All five fall below their control average, but on its own only k-nearest neighbors is below every shuffle.
+
+### How many failures does each budget catch?
+
+![Failures caught against inspection budget for each model](figures/secom_budget_curve.png)
+
+| Budget | Unranked | Time order, mean of five models (95% interval) | Matched control |
+|---|---|---|---|
+| 5% | 4% | 10% (5–14%) | 15% |
+| 10% | 10% | 17% (11–23%) | 26% |
+| 20% | 20% | 31% (24–38%) | 44% |
+| 30% | 30% | 40% (32–48%) | 57% |
+
+Some ranking ability survives: the five-model average stays above an unranked queue. Single-model intervals are wide, and k-nearest neighbors does no better than chance.
+
+### When is a model worth using?
+
+![Net gain from using each model against the cost of a missed failure](figures/secom_cost_model.png)
+
+Suppose missing a failure costs as much as some number of inspections. In these blocks, inspecting nothing is the best model-free choice below a cost of about 21 inspections, and inspecting everything is best above it. Each model's budget is chosen on earlier blocks only.
+
+- Random forest helps when a missed failure costs about 11 to 24 inspections, and the decision tree from about 15 to 24. Their best gain is about 110 inspections per 1,000 units, which is worth only four failures in this test.
+- Outside that range, no model beats the simple choice. Logistic regression and k-nearest neighbors never do.
+
+The practical reading: on this data a model helps only near the break-even cost, and the evidence for the size of that gain is thin.
+
+### Earlier comparison with random splits
+
+[`src/temporal.py`](src/temporal.py) first compared time order with ordinary random splits, using three tuning rules ([figure](figures/secom_time_order.png)). Random splits caught 24–25% of failures on average and time order 11–17%. Those two arms also differed in tuning folds and in test failures (61 against 39), which is why the matched control was added.
 
 ### How it was evaluated
 
-- **Time order (walk-forward):** the first 40% of units are the starting history. The rest is cut into six consecutive blocks. For each block, models are tuned and fit on every earlier unit, then rank the block; its top 10% (15 units) is the queue. Tuning also uses time-ordered folds.
-- **Random control:** the same training and test sizes drawn at random with stratification, five repeats per block, tuned with stratified folds.
+- **Walk-forward blocks:** the first 40% of units are the starting history. The rest is cut into six consecutive blocks. For each block, models are tuned and fit on every earlier unit, then rank the block. Tuning also uses time-ordered folds.
 - **Models:** logistic regression, k-nearest neighbors, decision tree, random forest, gradient boosting. Preprocessing is fit inside each training fold.
-- **Tuning rules:** validation accuracy, average precision, or share of failures in the top 10%.
+- **Tuning:** the results above tune for the share of failures in the top 10%. Accuracy and average precision were also run.
+- **Intervals:** bootstrap over the tested units within each block, with the fitted models held fixed. They do not cover variation from retraining.
 
 ### Limitations
 
-- Only 39 failures fall in the time-ordered test blocks, 2 to 14 per block, so one failure moves recall by 2.6 points.
-- There is one time-ordered pass over one three-month dataset. It cannot show what causes the gap to random splits.
-- The two arms also differ in how tuning folds are drawn and in the test failure rate (39 against 61 failures), because each follows its own protocol. The gap is therefore not a measure of the effect of random splitting alone.
+- Only 39 failures fall in the test blocks, 2 to 14 per block, so one failure moves recall by 2.6 points.
+- This is one three-month dataset. The control shows that time order matters here, not which process change is responsible.
+- The permutation p-value is approximate, because each block is shuffled separately. Its floor of 0.05 comes from using 19 shuffles.
+- The cost model assumes every inspection finds the failure and that all misses cost the same. The baseline it compares against was changed after seeing the first results, to one that is harder on the models.
 
 ## Origin: class study
 
@@ -34,7 +62,7 @@ The project began as a COGS 118A final project at UC San Diego (Fall 2026), comp
 
 - Across 135 runs, boosting had the best mean test-accuracy rank (1.33), then random forest (2.11), k-NN (2.78), decision tree (3.11) and logistic regression (4.67).
 - On SECOM every model was within 0.7 points of the 93.4% accuracy of passing every unit, so accuracy said little about inspection value.
-- On random 50/50 splits, a 10% queue caught 19–30% of failures. The report listed the missing time order as a limitation; the result above is the follow-up.
+- On random 50/50 splits, a 10% queue caught 19–30% of failures. The report listed the missing time order as a limitation; the results above are the follow-up.
 
 The time-ordered extension was developed with help from Claude Code. The report has its own AI-use section.
 
@@ -42,12 +70,14 @@ The time-ordered extension was developed with help from Claude Code. The report 
 
 | Path | Contents |
 |---|---|
-| `src/temporal.py` | Time-ordered SECOM evaluation, random control and three tuning rules |
-| `src/temporal_figure.py` | The figure above |
+| `src/matched.py` | Time-ordered evaluation against the matched control; saves per-unit scores |
+| `src/budget.py` | Permutation test, budget curves, cost model and their figures |
+| `src/temporal.py`, `src/temporal_figure.py` | Walk-forward code and the earlier comparison with random splits |
 | `src/data.py` | Downloads and loads the datasets |
 | `src/experiment.py`, `src/analysis.py` | Class study: experiment, figures and tables |
-| `tests/` | No look-ahead, queue selection, random baseline, k-NN scorer |
-| `results/temporal_*.csv` | Time-ordered results per block and summarized |
+| `tests/` | No look-ahead, label-preserving shuffle, queues, baselines, cost model, k-NN scorer |
+| `results/matched_*`, `budget_curve.csv`, `cost_model.csv` | Per-unit scores and the results above |
+| `results/temporal_*.csv` | Earlier comparison, per block and summarized |
 | `results/` (other files) | Class study results |
 | `report/` | Class report |
 
@@ -56,8 +86,11 @@ The time-ordered extension was developed with help from Claude Code. The report 
 ```bash
 pip install -r requirements.txt
 pytest tests
-python src/temporal.py          # about 50 minutes on 4 CPU cores
-python src/temporal_figure.py   # rebuilds the figure from saved results
+python src/matched.py           # about 50 minutes on 4 CPU cores
+python src/budget.py            # seconds; rebuilds results and figures from saved scores
+
+python src/temporal.py          # earlier comparison, about 50 minutes
+python src/temporal_figure.py   # its figure, from saved results
 ```
 
 The class study is `python src/experiment.py` (about an hour), then `python src/analysis.py`, which can also run alone from the saved results. Raw data is downloaded automatically into `data/raw/`.
