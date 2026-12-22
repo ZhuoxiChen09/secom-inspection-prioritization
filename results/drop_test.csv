@@ -1,0 +1,19 @@
+rule,classifier,all_sensors,drop_shifted,drop_random_mean,drop_random_min,drop_random_max,p_one_sided,primary
+accuracy,Mean of five,5.4,3.6,5.042105263157896,3.0,6.4,0.95,False
+ap,Mean of five,4.4,2.8,5.052631578947367,3.6,6.4,1.0,False
+recall10,Mean of five,6.6,2.0,5.252631578947367,3.4,6.6,1.0,True
+accuracy,BST,6.0,2.0,6.2631578947368425,4.0,10.0,1.0,False
+accuracy,DT,8.0,4.0,5.052631578947368,1.0,9.0,0.8,False
+accuracy,KNN,3.0,5.0,3.9473684210526314,1.0,8.0,0.25,False
+accuracy,LR,6.0,3.0,5.157894736842105,4.0,7.0,1.0,False
+accuracy,RF,4.0,4.0,4.7894736842105265,2.0,8.0,0.65,False
+ap,BST,6.0,1.0,6.105263157894737,4.0,10.0,1.0,False
+ap,DT,3.0,4.0,4.473684210526316,0.0,8.0,0.65,False
+ap,KNN,1.0,3.0,3.210526315789474,1.0,6.0,0.6,False
+ap,LR,4.0,2.0,5.526315789473684,3.0,8.0,1.0,False
+ap,RF,8.0,4.0,5.947368421052632,2.0,9.0,0.9,False
+recall10,BST,9.0,2.0,6.631578947368421,5.0,10.0,1.0,False
+recall10,DT,7.0,4.0,5.315789473684211,1.0,8.0,0.75,False
+recall10,KNN,2.0,2.0,2.9473684210526314,1.0,6.0,0.9,False
+recall10,LR,6.0,1.0,5.526315789473684,3.0,9.0,1.0,False
+recall10,RF,9.0,1.0,5.842105263157895,3.0,9.0,1.0,False

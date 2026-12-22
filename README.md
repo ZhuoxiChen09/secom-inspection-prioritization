@@ -38,6 +38,28 @@ Suppose missing a failure costs as much as some number of inspections. In these 
 
 The practical reading: on this data a model helps only near the break-even cost, and the evidence for the size of that gain is thin.
 
+### Why does ranking the future get harder?
+
+**The link between sensors and failure changes.** For each sensor, I measured how strongly it separates failures from passes in the first 40% of units and again in the later ones. Across sensors, the two periods correlate at 0.12. If nothing changed over time, the expected value would be about 0.28 (95% range 0.16–0.40 over 999 shuffles, one-sided p = 0.006).
+
+![Each sensor's link to failure in two periods, and the correlation against shuffles](figures/secom_sensor_persistence.png)
+
+**Sensor readings shift too.** Among passing units, 43–64% of sensors read differently in a test block than in its training units (1% false discovery rate).
+
+**Models keep changing which sensors they use.** Only 14–38% of a model's top sensors are still at the top one block later. Sensors `s000` and `s059` appear most often, and `s059` is the only one that stays in any model's top list for all six blocks (the decision tree's).
+
+**Dropping the shifting sensors makes things worse.** This was the main test, fixed before the run: remove the half of the sensors that shifted most within the training data, and compare with removing a random half.
+
+![Failures caught after dropping shifted or random sensors](figures/secom_drop_shifted.png)
+
+| Five-model average, 10% queue | Failures caught (of 39) |
+|---|---|
+| All sensors | 6.6 |
+| Drop a random half (19 draws) | 5.3 (3.4 to 6.6) |
+| Drop the most shifted half | 2.0 |
+
+The idea was that this would help (one-sided p = 1.0). Instead it did worse than all 19 random drops. A likely reason, found afterwards and not tested separately, is that the shifted sensors were also the more informative ones: in every block's training data they were more strongly linked to failure (`results/sensor_drop_strength.csv`). Shifting sensors should be watched or recalibrated, not simply removed.
+
 ### Earlier comparison with random splits
 
 [`src/temporal.py`](src/temporal.py) first compared time order with ordinary random splits, using three tuning rules ([figure](figures/secom_time_order.png)). Random splits caught 24–25% of failures on average and time order 11–17%. Those two arms also differed in tuning folds and in test failures (61 against 39), which is why the matched control was added.
@@ -52,8 +74,9 @@ The practical reading: on this data a model helps only near the break-even cost,
 ### Limitations
 
 - Only 39 failures fall in the test blocks, 2 to 14 per block, so one failure moves recall by 2.6 points.
-- This is one three-month dataset. The control shows that time order matters here, not which process change is responsible.
+- This is one three-month dataset. The results show that time order matters and that sensor-failure links change, not which process change is responsible. SECOM's sensors are anonymous, so `s000` and `s059` cannot be traced to a machine or step.
 - The permutation p-value is approximate, because each block is shuffled separately. Its floor of 0.05 comes from using 19 shuffles.
+- Sensor reliance shows what a model listens to, not what causes failures. Many sensors are correlated, so models can swap one for another without much changing.
 - The cost model assumes every inspection finds the failure and that all misses cost the same. The baseline it compares against was changed after seeing the first results, to one that is harder on the models.
 
 ## Origin: class study
@@ -72,11 +95,14 @@ The time-ordered extension was developed with help from Claude Code. The report 
 |---|---|
 | `src/matched.py` | Time-ordered evaluation against the matched control; saves per-unit scores |
 | `src/budget.py` | Permutation test, budget curves, cost model and their figures |
+| `src/drop_shifted.py` | Drops shifted or random sensors and retrains; saves per-unit scores |
+| `src/sensors.py` | Drop test, sensor persistence, model reliance and shift, with figures |
 | `src/temporal.py`, `src/temporal_figure.py` | Walk-forward code and the earlier comparison with random splits |
 | `src/data.py` | Downloads and loads the datasets |
 | `src/experiment.py`, `src/analysis.py` | Class study: experiment, figures and tables |
-| `tests/` | No look-ahead, label-preserving shuffle, queues, baselines, cost model, k-NN scorer |
+| `tests/` | No look-ahead, label-preserving shuffle, queues, baselines, cost model, sensor study, k-NN scorer |
 | `results/matched_*`, `budget_curve.csv`, `cost_model.csv` | Per-unit scores and the results above |
+| `results/drop_*`, `results/sensor_*` | Drop-test scores and the sensor study |
 | `results/temporal_*.csv` | Earlier comparison, per block and summarized |
 | `results/` (other files) | Class study results |
 | `report/` | Class report |
@@ -88,6 +114,9 @@ pip install -r requirements.txt
 pytest tests
 python src/matched.py           # about 50 minutes on 4 CPU cores
 python src/budget.py            # seconds; rebuilds results and figures from saved scores
+
+python src/drop_shifted.py      # about 30 minutes
+python src/sensors.py           # about 3 minutes, from saved scores
 
 python src/temporal.py          # earlier comparison, about 50 minutes
 python src/temporal_figure.py   # its figure, from saved results

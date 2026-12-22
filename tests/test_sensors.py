@@ -8,7 +8,7 @@ from sklearn.metrics import roc_auc_score
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from drop_shifted import sensors_to_drop, shift_scores  # noqa: E402
-from sensors import persistence, sensor_effects  # noqa: E402
+from sensors import CLFS, persistence, reliance_summary, sensor_effects  # noqa: E402
 
 
 def data(n=400, k=20):
@@ -57,3 +57,14 @@ def test_persistence_is_calibrated_and_detects_a_changed_relationship():
         changed.append(persistence(pd.DataFrame(noise + np.outer(y * flip, w)), y, 200, 19)[3])
     assert np.mean(np.array(stable) <= 0.05) <= 0.15      # expected 0.05
     assert np.mean(np.array(changed) <= 0.05) >= 0.9
+
+
+def test_unused_sensors_never_count_as_top_sensors():
+    rel = pd.DataFrame([(b, c, f"s{i}", 1.0 if i == b % 2 else 0.0)
+                        for b in range(3) for c in CLFS for i in range(30)],
+                       columns=["block", "classifier", "sensor", "reliance"])
+    shift = pd.DataFrame({"block": [0, 1, 2], "sensor": ["s0", "s1", "s0"], "dropped": True})
+    overlap, common = reliance_summary(rel, shift)
+    assert (overlap.mean_top_size == 1).all() and (overlap.kept == 0).all()
+    assert (overlap.dropped_share == 1).all()
+    assert set(common.sensor) == {"s0", "s1"}

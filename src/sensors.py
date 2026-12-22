@@ -21,20 +21,28 @@ Run from the repository root:  python src/sensors.py
 """
 from __future__ import annotations
 
-import json
-import warnings
+import os
 
-import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
-from scipy.stats import false_discovery_control, ks_2samp, rankdata
+# One thread per process. Must be set before numpy is imported.
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
 
-from analysis import BUDGET, CLF_LONG, CLFS, NEUTRAL, RESULTS, TEXT2, TRAIN_C, VAL_C, save
-from budget import PRIMARY, caught_table
-from drop_shifted import MIN_OBSERVED, usable_sensors
-from experiment import build, positive_score, preprocessor
-from matched import shuffle_within_class
-from temporal import load_secom_in_time_order, walk_forward
+import json  # noqa: E402
+import warnings  # noqa: E402
+from concurrent.futures import ProcessPoolExecutor  # noqa: E402
+
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+from scipy.stats import false_discovery_control, ks_2samp, rankdata  # noqa: E402
+
+import experiment  # noqa: E402
+from analysis import BUDGET, CLF_LONG, CLFS, NEUTRAL, RESULTS, TEXT2, TRAIN_C, VAL_C, save  # noqa: E402
+from budget import PRIMARY, caught_table  # noqa: E402
+from drop_shifted import MIN_OBSERVED, usable_sensors  # noqa: E402
+from experiment import build, positive_score, preprocessor  # noqa: E402
+from matched import shuffle_within_class  # noqa: E402
+from temporal import load_secom_in_time_order, walk_forward  # noqa: E402
 
 N_PERM = 999
 N_SHUFFLE = 3
@@ -91,30 +99,78 @@ def persistence(X, y, cut, n_perm=N_PERM):
     return pd.DataFrame({"sensor": X.columns, "early": early, "late": late}), real, null, p
 
 
-def reliance(X, y, splits):
-    chosen = pd.read_csv(RESULTS / "temporal_blocks.csv")
-    chosen = chosen[(chosen.arm == "time") & (chosen.rule == PRIMARY)].set_index(
-        ["block", "classifier"]).params
+def dropped_strength(X, y, splits, shift):
+    """Mean |AUC - 0.5| in the training data of dropped and kept sensors (added afterwards,
+    to explain the drop test)."""
     rows = []
-    for block, (tr, te) in enumerate(splits):
-        pre = preprocessor([], list(X.columns)).fit(X.iloc[tr])
-        names = [n.split("__")[-1] for n in pre.get_feature_names_out()]
-        Ztr, Zte = pre.transform(X.iloc[tr]), pre.transform(X.iloc[te])
-        rng = np.random.default_rng(block)
-        perms = [rng.permutation(len(te)) for _ in range(N_SHUFFLE)]
-        for clf in CLFS:
-            model = build(clf, json.loads(chosen[(block, clf)]), block, Ztr.shape[1]).fit(Ztr, y[tr])
-            base = rankdata(positive_score(model, Zte))
-            for j, name in enumerate(names):
-                vals = []
-                for perm in perms:
-                    Z = Zte.copy()
-                    Z[:, j] = Zte[perm, j]
-                    s = rankdata(positive_score(model, Z))
-                    constant = base.std() == 0 or s.std() == 0
-                    vals.append(0.0 if constant else 1 - np.corrcoef(base, s)[0, 1])
-                rows.append((block, clf, name, np.mean(vals)))
+    for block, (tr, _) in enumerate(splits):
+        s = shift[shift.block == block].set_index("sensor").dropped
+        eff = pd.Series(np.abs(sensor_effects(X.iloc[tr].to_numpy(float), y[tr])), X.columns)
+        rows.append({"block": block, "dropped": eff[s.index[s]].mean(),
+                     "kept": eff[s.index[~s]].mean()})
+    return pd.DataFrame(rows)
+
+
+def block_reliance(block):
+    warnings.filterwarnings("ignore", category=FutureWarning)
+    warnings.filterwarnings("ignore", message="Skipping features without any observed")
+    experiment.N_JOBS = 1
+    X, y, _, _ = load_secom_in_time_order()
+    tr, te = walk_forward(len(y))[block]
+    chosen = pd.read_csv(RESULTS / "temporal_blocks.csv")
+    chosen = chosen[(chosen.arm == "time") & (chosen.rule == PRIMARY) &
+                    (chosen.block == block)].set_index("classifier").params
+    pre = preprocessor([], list(X.columns)).fit(X.iloc[tr])
+    names = [n.split("__")[-1] for n in pre.get_feature_names_out()]
+    Ztr, Zte = pre.transform(X.iloc[tr]), pre.transform(X.iloc[te])
+    rng = np.random.default_rng(block)
+    perms = [rng.permutation(len(te)) for _ in range(N_SHUFFLE)]
+    rows = []
+    for clf in CLFS:
+        model = build(clf, json.loads(chosen[clf]), block, Ztr.shape[1]).fit(Ztr, y[tr])
+        base = rankdata(positive_score(model, Zte))
+        for j, name in enumerate(names):
+            vals = []
+            for perm in perms:
+                Z = Zte.copy()
+                Z[:, j] = Zte[perm, j]
+                s = rankdata(positive_score(model, Z))
+                constant = base.std() == 0 or s.std() == 0
+                vals.append(0.0 if constant else 1 - np.corrcoef(base, s)[0, 1])
+            rows.append((block, clf, name, np.mean(vals)))
     return pd.DataFrame(rows, columns=["block", "classifier", "sensor", "reliance"])
+
+
+def reliance(n_blocks, workers=4):
+    with ProcessPoolExecutor(workers) as pool:
+        return pd.concat(pool.map(block_reliance, range(n_blocks)), ignore_index=True)
+
+
+def reliance_summary(rel, shift):
+    """How far each model's top sensors carry over from one block to the next.
+
+    A sensor with zero reliance is never a top sensor, so a tree that uses three sensors
+    has three. `kept` is the share of a block's top sensors still in the next block's top.
+    `dropped_share` is the share of top sensors that the drop test removed; it would be
+    about DROP_SHARE if shifted sensors were no more useful than others.
+    """
+    dropped = shift.set_index(["block", "sensor"]).dropped
+    top = {}
+    for (clf, block), g in rel[rel.reliance > 1e-9].groupby(["classifier", "block"]):
+        top[clf, block] = list(g.nlargest(TOP, "reliance").sensor)
+    rows = []
+    for clf in CLFS:
+        sets = [set(top.get((clf, b), [])) for b in sorted(rel.block.unique())]
+        pairs = [(len(a & b), len(a)) for a, b in zip(sets[:-1], sets[1:])]
+        flags = [bool(dropped.get((b, s), False)) for b, ss in enumerate(sets) for s in ss]
+        rows.append({"classifier": clf, "mean_top_size": np.mean([len(s) for s in sets]),
+                     "kept": sum(a for a, _ in pairs) / max(1, sum(n for _, n in pairs)),
+                     "in_all_blocks": " ".join(sorted(set.intersection(*sets))),
+                     "dropped_share": np.mean(flags)})
+    counts = pd.Series([s for ss in top.values() for s in ss]).value_counts()
+    common = counts.rename_axis("sensor").reset_index(name="times_in_top")
+    common = common.sort_values(["times_in_top", "sensor"], ascending=[False, True])
+    return pd.DataFrame(rows), common
 
 
 def shift_to_block(X, y, splits):
@@ -173,7 +229,7 @@ def fig_persistence(eff, real, null):
     b.set_xlabel("Correlation between the two periods")
     b.set_ylabel("Shuffles")
     b.set_title("Do the same sensors keep mattering?")
-    b.legend(loc="upper left")
+    fig.legend(*b.get_legend_handles_labels(), loc="outside lower right", ncols=2)
     save(fig, "secom_sensor_persistence")
 
 
@@ -201,14 +257,18 @@ def main():
     shift.to_csv(RESULTS / "sensor_block_shift.csv", index=False)
     print(shift.groupby("block").shifted.agg(["sum", "size", "mean"]).round(2))
 
-    rel = reliance(X, y, splits)
+    history_shift = pd.read_csv(RESULTS / "sensor_shift.csv")
+    strength = dropped_strength(X, y, splits, history_shift)
+    strength.to_csv(RESULTS / "sensor_drop_strength.csv", index=False)
+    print(strength.round(4).to_string(index=False))
+
+    rel = reliance(len(splits))
     rel.round(6).to_csv(RESULTS / "sensor_reliance.csv", index=False)
-    for clf in CLFS:
-        top = [set(g.nlargest(TOP, "reliance").sensor) for _, g in
-               rel[rel.classifier == clf].groupby("block")]
-        always = set.intersection(*top)
-        print(clf, "top-20 overlap with next block",
-              [len(a & b) for a, b in zip(top[:-1], top[1:])], "in all blocks", sorted(always))
+    overlap, common = reliance_summary(rel, history_shift)
+    overlap.to_csv(RESULTS / "sensor_overlap.csv", index=False)
+    common.to_csv(RESULTS / "sensor_top_counts.csv", index=False)
+    print(overlap.round(2).to_string(index=False))
+    print(common.head(10).to_string(index=False))
 
 
 if __name__ == "__main__":
