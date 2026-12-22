@@ -2,6 +2,8 @@
 
 A semiconductor line can only afford to review a fraction of its units. If an engineer can inspect 10% of them, can a model trained on past sensor readings choose that 10% better than chance?
 
+**Try it:** [`docs/index.html`](docs/index.html) is an interactive page where you pick a model, a budget and the cost of a missed failure. Download it and open it in a browser.
+
 This project studies that question on the [SECOM](https://archive.ics.uci.edu/dataset/179/secom) data: 1,567 production units, 590 sensors, 104 failures (6.6%), July to October 2008.
 
 ## Main result: models lose much of their advantage when they must rank future units
@@ -97,10 +99,12 @@ The time-ordered extension was developed with help from Claude Code. The report 
 | `src/budget.py` | Permutation test, budget curves, cost model and their figures |
 | `src/drop_shifted.py` | Drops shifted or random sensors and retrains; saves per-unit scores |
 | `src/sensors.py` | Drop test, sensor persistence, model reliance and shift, with figures |
+| `docs/index.html` | Interactive budget explorer, built from the saved results |
+| `src/build_page.py`, `src/page_*.html` | Builds that page |
 | `src/temporal.py`, `src/temporal_figure.py` | Walk-forward code and the earlier comparison with random splits |
 | `src/data.py` | Downloads and loads the datasets |
 | `src/experiment.py`, `src/analysis.py` | Class study: experiment, figures and tables |
-| `tests/` | No look-ahead, label-preserving shuffle, queues, baselines, cost model, sensor study, k-NN scorer |
+| `tests/` | No look-ahead, label-preserving shuffle, queues, baselines, cost model, sensor study, page numbers, k-NN scorer |
 | `results/matched_*`, `budget_curve.csv`, `cost_model.csv` | Per-unit scores and the results above |
 | `results/drop_*`, `results/sensor_*` | Drop-test scores and the sensor study |
 | `results/temporal_*.csv` | Earlier comparison, per block and summarized |
@@ -117,6 +121,8 @@ python src/budget.py            # seconds; rebuilds results and figures from sav
 
 python src/drop_shifted.py      # about 30 minutes
 python src/sensors.py           # about 3 minutes, from saved scores
+
+python src/build_page.py        # seconds; rebuilds docs/index.html
 
 python src/temporal.py          # earlier comparison, about 50 minutes
 python src/temporal_figure.py   # its figure, from saved results
