@@ -145,3 +145,7 @@ python src/temporal_figure.py   # its figure, from saved results
 ```
 
 The class study is `python src/experiment.py` (about an hour), then `python src/analysis.py`, which can also run alone from the saved results. Raw data is downloaded automatically into `data/raw/`.
+
+## License
+
+[MIT](LICENSE). It does not cover `report/neurips_2024.sty`, the NeurIPS conference style file, or the UCI datasets, which keep their own terms.
