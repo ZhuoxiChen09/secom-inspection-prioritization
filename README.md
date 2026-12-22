@@ -1,5 +1,7 @@
 # Which units should fill the inspection queue?
 
+[![Tests](https://github.com/ZhuoxiChen09/secom-inspection-prioritization/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ZhuoxiChen09/secom-inspection-prioritization/actions/workflows/tests.yml)
+
 A semiconductor line can only afford to review a fraction of its units. If an engineer can inspect 10% of them, can a model trained on past sensor readings choose that 10% better than chance?
 
 **Try it:** [`docs/index.html`](docs/index.html) is an interactive page where you pick a model, a budget and the cost of a missed failure. Download it and open it in a browser.
@@ -105,6 +107,7 @@ The time-ordered extension was developed with help from Claude Code. The report 
 | `src/data.py` | Downloads and loads the datasets |
 | `src/experiment.py`, `src/analysis.py` | Class study: experiment, figures and tables |
 | `tests/` | No look-ahead, label-preserving shuffle, queues, baselines, cost model, sensor study, page numbers, k-NN scorer |
+| `.github/workflows/tests.yml` | Runs the tests on every push |
 | `results/matched_*`, `budget_curve.csv`, `cost_model.csv` | Per-unit scores and the results above |
 | `results/drop_*`, `results/sensor_*` | Drop-test scores and the sensor study |
 | `results/temporal_*.csv` | Earlier comparison, per block and summarized |
