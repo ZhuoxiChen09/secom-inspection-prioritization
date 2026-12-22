@@ -93,6 +93,18 @@ The project began as a COGS 118A final project at UC San Diego (Fall 2026), comp
 
 The time-ordered extension was developed with help from Claude Code. The report has its own AI-use section.
 
+## Rank your own units
+
+`src/rank_units.py` trains on past units and writes an inspection queue for new ones. To try it on the study's first test block:
+
+```bash
+python src/rank_units.py example --out data/example
+python src/rank_units.py train data/example/history.csv --out data/example/model.joblib
+python src/rank_units.py rank data/example/new.csv --model data/example/model.joblib --budget 10 --out data/example/queue.csv
+```
+
+Your own CSVs need one row per unit, a `failed` column in the history, and the same sensor columns in both files. Add `--help` to any command for the details. This demonstrates the study and is not ready to run a production line: as shown above, ranking future units worked much less well than shuffled data suggests.
+
 ## Repository layout
 
 | Path | Contents |
@@ -101,12 +113,13 @@ The time-ordered extension was developed with help from Claude Code. The report 
 | `src/budget.py` | Permutation test, budget curves, cost model and their figures |
 | `src/drop_shifted.py` | Drops shifted or random sensors and retrains; saves per-unit scores |
 | `src/sensors.py` | Drop test, sensor persistence, model reliance and shift, with figures |
+| `src/rank_units.py` | Command-line tool: train on past units, rank new ones |
 | `docs/index.html` | Interactive budget explorer, built from the saved results |
 | `src/build_page.py`, `src/page_*.html` | Builds that page |
 | `src/temporal.py`, `src/temporal_figure.py` | Walk-forward code and the earlier comparison with random splits |
 | `src/data.py` | Downloads and loads the datasets |
 | `src/experiment.py`, `src/analysis.py` | Class study: experiment, figures and tables |
-| `tests/` | No look-ahead, label-preserving shuffle, queues, baselines, cost model, sensor study, page numbers, k-NN scorer |
+| `tests/` | No look-ahead, label-preserving shuffle, queues, baselines, cost model, sensor study, page numbers, command-line tool, k-NN scorer |
 | `.github/workflows/tests.yml` | Runs the tests on every push |
 | `results/matched_*`, `budget_curve.csv`, `cost_model.csv` | Per-unit scores and the results above |
 | `results/drop_*`, `results/sensor_*` | Drop-test scores and the sensor study |

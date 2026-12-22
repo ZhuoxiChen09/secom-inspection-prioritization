@@ -1,5 +1,7 @@
 # raw UCI downloads (re-fetched automatically by src/data.py)
 data/raw/
+# files written by the rank_units.py example
+data/example/
 # per-run cache (combined into results/*.csv)
 results/parts/
 __pycache__/
