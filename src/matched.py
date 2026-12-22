@@ -13,6 +13,10 @@ arms then run the same code with the same time-ordered tuning folds.
 If sensor readings, given the label, did not depend on time, the real ordering would be
 just another shuffle. Ranking it among N_SHUFFLES shuffles gives a permutation test.
 
+The p-value is approximate: each block is shuffled on its own, so a unit can be tested in
+several blocks of one shuffle, which never happens in the real order. (Note added after
+the run.)
+
 Fixed before the run:
   primary comparison  failures caught by the 10% queue, summed over blocks and averaged
                       over the five classifiers, tuned for recall10; one-sided test

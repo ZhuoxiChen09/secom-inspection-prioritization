@@ -54,8 +54,10 @@ def test_perfect_ranking_gives_the_ideal_curve_and_cost():
     assert np.allclose(curve.recall, np.tile([0.5, 1, 1], 6))
     assert np.allclose(curve.unranked_recall, np.tile(budgets, 6))
     assert np.allclose(curve.recall_lo, curve.recall) and np.allclose(curve.recall_hi, curve.recall)
-    cost = cost_model(caught_table(df[df.arm == "time"], CHOICES)).set_index(["policy", "cost_ratio"])
-    # 10% failures: a perfect queue inspects 10% and catches all; no model breaks even at 10.
+    cost = cost_model(caught_table(df[df.arm == "time"], CHOICES)).set_index(["classifier", "cost_ratio"])
+    # 10% failures: a perfect queue inspects 10% and catches all; inspecting everything
+    # breaks even at a cost ratio of 10.
     assert np.isclose(cost.loc[("RF", 50), "net_per_1000"], 50 * 100 - 100)
-    assert np.isclose(cost.loc[("No model", 50), "net_per_1000"], 50 * 100 - 1000)
-    assert np.isclose(cost.loc[("No model", 5), "net_per_1000"], 0)
+    assert np.isclose(cost.loc[("RF", 50), "baseline_net_per_1000"], 50 * 100 - 1000)
+    assert np.isclose(cost.loc[("RF", 5), "baseline_net_per_1000"], 0)
+    assert np.isclose(cost.loc[("RF", 50), "gain_per_1000"], 900)

@@ -18,14 +18,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from analysis import (BUDGET, CLF_LONG, CLFS, COLOR, MARKER, NEUTRAL, RESULTS, TEXT, TEXT2,
+from analysis import (BUDGET, CLF_LONG, CLFS, COLOR, MARKER, NEUTRAL, RESULTS, TEXT2,
                       TRAIN_C, VAL_C, queue_order, save)
 from temporal import RULES
 
 PRIMARY = "recall10"
 BUDGETS = np.arange(1, 51) / 100
 CHOICES = np.arange(0, 101) / 100       # budgets the cost model may choose, 0% to 100%
-COST_RATIOS = np.arange(1, 101)         # cost of a missed failure / cost of one inspection
+COST_RATIOS = np.arange(1, 51)          # cost of a missed failure / cost of one inspection
 N_BOOT = 2000
 
 
@@ -120,37 +120,33 @@ def budget_curve(table, boot):
 def cost_model(table):
     """Net value = ratio * failures caught - units inspected, against inspecting nothing.
 
-    For every block after the first, each policy picks the budget with the highest net
+    For every block after the first, each model's budget is the one with the highest net
     value over the earlier blocks (ties: smallest), then is scored on the block itself.
-    'No model' may only choose between inspecting nothing and everything, because the
-    expected value of an unranked queue is linear in its size. 'Hindsight' picks the best
-    single budget on the scored blocks themselves and is an upper limit, not a policy.
+    The baseline is the better of inspecting nothing and inspecting everything on the
+    scored blocks. It is chosen with hindsight, so it favors the baseline. (A baseline
+    chosen on earlier blocks was tried first; it often chose badly, which made the models
+    look better than they are.)
     """
     t = table[(table.arm == "time") & (table.rule == PRIMARY)]
     rows = []
-    for clf in [*CLFS, "No model"]:
-        g = t[t.classifier == (CLFS[0] if clf == "No model" else clf)]
-        if clf == "No model":
-            g = g[g.budget.isin([0.0, 1.0])]
+    for clf in CLFS:
+        g = t[t.classifier == clf]
         caught = g.pivot(index="block", columns="budget", values="caught").to_numpy()
         queue = g.pivot(index="block", columns="budget", values="queue").to_numpy()
-        units = g.groupby("block").n.first().to_numpy()
-        opts = np.sort(g.budget.unique())
+        first = g.groupby("block").first()
+        units, fails = first.n.iloc[1:].sum(), first.failures.iloc[1:].sum()
         for ratio in COST_RATIOS:
             net = ratio * caught - queue
             pick = [int(np.argmax(net[:b].sum(axis=0))) for b in range(1, len(net))]
             at = (np.arange(1, len(net)), pick)
-            rows.append({"policy": clf, "cost_ratio": ratio,
-                         "net_per_1000": 1000 * net[at].sum() / units[1:].sum(),
-                         "inspected_share": queue[at].sum() / units[1:].sum(),
-                         "caught": caught[at].sum(),
-                         "hindsight_net_per_1000":
-                             1000 * net[1:].sum(axis=0).max() / units[1:].sum(),
-                         "hindsight_budget": opts[int(np.argmax(net[1:].sum(axis=0)))]})
-    out = pd.DataFrame(rows)
-    base = out[out.policy == "No model"].set_index("cost_ratio").net_per_1000
-    out["gain_vs_no_model"] = out.net_per_1000 - out.cost_ratio.map(base)
-    return out
+            value, base = net[at].sum(), max(0, ratio * fails - units)
+            rows.append({"classifier": clf, "cost_ratio": ratio,
+                         "units": units, "failures": fails,
+                         "inspected": queue[at].sum(), "caught": caught[at].sum(),
+                         "net_per_1000": 1000 * value / units,
+                         "baseline_net_per_1000": 1000 * base / units,
+                         "gain_per_1000": 1000 * (value - base) / units})
+    return pd.DataFrame(rows)
 
 
 # ---------------------------------------------------------------------------
@@ -192,8 +188,10 @@ def fig_budget(curve):
         ax.set_title(CLF_LONG.get(name, name + " models"))
         ax.set_xlim(0, 50)
         ax.set_ylim(0, 100)
-    fig.supxlabel("Inspection budget (% of units)", fontsize=9, color=TEXT)
-    fig.supylabel("Failures caught (%)", fontsize=9, color=TEXT)
+    for ax in axes[1]:
+        ax.set_xlabel("Inspection budget (% of units)")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Failures caught (%)")
     fig.legend(*axes.flat[0].get_legend_handles_labels(), loc="outside lower center", ncols=4)
     save(fig, "secom_budget_curve")
 
@@ -201,15 +199,19 @@ def fig_budget(curve):
 def fig_cost(cost):
     fig, ax = plt.subplots(figsize=(7, 3.8), layout="constrained")
     for clf in CLFS:
-        c = cost[cost.policy == clf]
-        ax.plot(c.cost_ratio, c.gain_vs_no_model, color=COLOR[clf], marker=MARKER[clf],
-                markevery=(10, 20), label=CLF_LONG[clf])
+        c = cost[cost.classifier == clf]
+        ax.plot(c.cost_ratio, c.gain_per_1000, color=COLOR[clf], marker=MARKER[clf],
+                markevery=(4, 5), label=CLF_LONG[clf])
     ax.axhline(0, color=TEXT2, ls="--", lw=1.2)
-    ax.annotate("same as no model", (100, 0), xytext=(0, 4), textcoords="offset points",
-                ha="right", fontsize=8, color=TEXT2)
-    ax.set_xlim(1, 100)
+    even = cost.units.iloc[0] / cost.failures.iloc[0]
+    ax.axvline(even, color=NEUTRAL, lw=0.8)
+    for x, ha, text in ((even - 0.4, "right", "without a model:\ninspect nothing"),
+                        (even + 0.4, "left", "without a model:\ninspect everything")):
+        ax.text(x, 235, text, ha=ha, va="top", fontsize=8, color=TEXT2)
+    ax.set_xlim(1, 40)
+    ax.set_ylim(-500, 250)
     ax.set_xlabel("Cost of a missed failure, in inspections")
-    ax.set_ylabel("Net gain over no model\n(inspections saved per 1,000 units)")
+    ax.set_ylabel("Net gain from using the model\n(inspections per 1,000 units)")
     fig.legend(loc="outside lower center", ncols=3)
     save(fig, "secom_cost_model")
 
@@ -229,7 +231,7 @@ def main():
     fig_cost(cost)
     print(test.round(3).to_string(index=False))
     print(curve[curve.budget.isin([0.05, 0.1, 0.2, 0.3, 0.5])].round(3).to_string(index=False))
-    print(cost[cost.cost_ratio.isin([5, 10, 20, 25, 30, 50, 100])].round(2).to_string(index=False))
+    print(cost[cost.cost_ratio.isin([5, 10, 15, 20, 25, 30])].round(2).to_string(index=False))
 
 
 if __name__ == "__main__":
