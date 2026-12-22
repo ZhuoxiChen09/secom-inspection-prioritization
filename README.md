@@ -4,7 +4,7 @@
 
 A semiconductor line can only afford to review a fraction of its units. If an engineer can inspect 10% of them, can a model trained on past sensor readings choose that 10% better than chance?
 
-**Try it:** [`docs/index.html`](docs/index.html) is an interactive page where you pick a model, a budget and the cost of a missed failure. Download it and open it in a browser.
+**Try it:** the [interactive budget page](https://zhuoxichen09.github.io/secom-inspection-prioritization/) lets you pick a model, a budget and the cost of a missed failure.
 
 This project studies that question on the [SECOM](https://archive.ics.uci.edu/dataset/179/secom) data: 1,567 production units, 590 sensors, 104 failures (6.6%), July to October 2008.
 
