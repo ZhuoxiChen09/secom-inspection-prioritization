@@ -69,7 +69,8 @@ a{color:inherit;text-decoration-thickness:2px;text-underline-offset:3px}
 </div>
 </header>
 <main>
-<section class="band"><div class="main">
+<section class="band"><p id="average" style="margin-bottom:28px"></p>
+<div class="main">
 <div><div class="big" id="caught" aria-live="polite"></div>
 <div class="cmp" id="cmp"></div>
 <p class="small" id="cmpNote" style="margin-top:12px"></p></div>
@@ -94,7 +95,7 @@ a{color:inherit;text-decoration-thickness:2px;text-underline-offset:3px}
 </section>
 <section class="band lim"><h2>Read this with care</h2>
 <ul><li>Only 39 of the 940 tested units failed, so one failure moves the catch rate by 2.6 points.</li>
-<li>Averaged over the five models, a 10% queue did worse in real time order than in all 19 shuffles (one-sided p = 0.05, the lowest 19 shuffles can give). Single models are less clear.</li>
+<li>Averaged over the five models, a 10% queue did worse in real time order than in all 19 matched shuffles (approximate one-sided permutation p = 0.05, the smallest attainable with 19 shuffles). Single models are less clear.</li>
 <li>The intervals cover which units were tested, not how the models would change if trained again.</li>
 <li>This is one public dataset covering three months in 2008, with anonymous sensors. The cost comparison assumes an inspection always finds the failure.</li></ul>
 <p style="margin-top:16px"><a href="https://github.com/ZhuoxiChen09/secom-inspection-prioritization">Code, method and full results</a> &nbsp;·&nbsp; Data: <a href="https://archive.ics.uci.edu/dataset/179/secom">SECOM, UCI Machine Learning Repository</a></p></section>
@@ -144,6 +145,8 @@ function draw(){
   all.push(['Average of five',mean(all.map(r=>r[1])),mean(all.map(r=>r[2])),false]);
   $('tableNote').textContent=`Failures caught out of ${F} when inspecting ${p}%. An unranked queue would catch ${fmt(u)}.`;
   $('rows').innerHTML=all.map(([n,a,b,on])=>`<tr class="${on?'on':''}"><td>${n}</td><td>${fmt(a)}</td><td>${fmt(b)}</td></tr>`).join('');
+  const avg=all.at(-1);
+  $('average').innerHTML=`<span><b>At a ${p}% budget, the five models caught ${fmt(avg[1])} of ${F} failures on average (${pct(avg[1]/F)}), against ${fmt(u)} (${pct(u/F)}) for an unranked queue.</b> ${M.name} on its own caught ${k} (${pct(k/F)}). Its queue is shown below.</span>`;
   const per=1000/N,opts=[[M.name+' queue',(c*k-q)*per,1],['Unranked queue',(c*u-q)*per],['Inspect everything',(c*F-N)*per],['Inspect nothing',0]];
   const hi=Math.max(1,...opts.map(o=>o[1])),lo=Math.min(0,...opts.map(o=>o[1])),z=-lo/(hi-lo)*100;
   $('net').style.setProperty('--z',z+'%');

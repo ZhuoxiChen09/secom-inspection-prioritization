@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/ZhuoxiChen09/secom-inspection-prioritization/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ZhuoxiChen09/secom-inspection-prioritization/actions/workflows/tests.yml)
 
-A semiconductor line can only afford to review a fraction of its units. If an engineer can inspect 10% of them, can a model trained on past sensor readings choose that 10% better than chance?
+A classifier that passes every unit scores 93.4% accuracy on this dataset and catches no failures. If only 10% of units can be inspected, which ones should engineers check?
 
 **Try it:** the [interactive budget page](https://zhuoxichen09.github.io/secom-inspection-prioritization/) lets you pick a model, a budget and the cost of a missed failure.
 
@@ -15,7 +15,7 @@ This project studies that question on the [SECOM](https://archive.ics.uci.edu/da
 Models were trained on earlier units and ranked later ones. The control repeats this after shuffling the sensor readings across time, separately among failures and among passes. Every training set, tuning fold and test block keeps its size and failure count, so only the link between sensor readings and time changes.
 
 - **Time order costs about a third of the catch.** Averaged over five models, a 10% queue catches 17% of failures in real time order and 26% in the control. An unranked queue would catch about 10%.
-- **The drop is unlikely to be chance.** The real order did worse than all 19 shuffles (one-sided p = 0.05, the smallest value 19 shuffles can give). This comparison was fixed before the run. The other two tuning rules give the same answer.
+- **The time-ordered result fell below all 19 matched shuffles.** The approximate one-sided permutation p-value was 0.05, the smallest attainable with 19 shuffles. This comparison was fixed before the run. The other two tuning rules give the same answer.
 - **Single models are less clear.** All five fall below their control average, but on its own only k-nearest neighbors is below every shuffle.
 
 ### How many failures does each budget catch?
